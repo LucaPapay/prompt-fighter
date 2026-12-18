@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Ellipsis, Eye, LogOut } from "lucide-react";
 
 export function App() {
   const { state, royale, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
@@ -26,6 +28,15 @@ export function App() {
     document.body.dataset.style = inRoyale ? "storm" : "brick";
   }, [inRoyale]);
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
+  // A running duel needs every pixel. The header comes back once it is over.
+  const inDuel = !royale && !!room?.game && room.game.status !== "finished";
+  const status = (
+    <>
+      {!connected && <OnlineStatusBadge status="away" label="Verbinden …" />}
+      {viewing && <Badge variant="outline">Zuschauermodus</Badge>}
+      {state?.offline.map((side) => <Badge key={side} variant="secondary">{player(side)?.name} · Platz reserviert</Badge>)}
+    </>
+  );
 
   useEffect(() => setCopied(undefined), [code]);
   useEffect(() => {
@@ -47,11 +58,9 @@ export function App() {
 
   return (
     <main inert={!connected && !!code} className="flex h-dvh flex-col gap-4 p-4">
-      <header className="flex items-center gap-3">
+      {!inDuel && <><header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
-        {!connected && <OnlineStatusBadge status="away" label="Verbinden …" />}
-        {viewing && <Badge variant="outline">Zuschauermodus</Badge>}
-        {state?.offline.map((side) => <Badge key={side} variant="secondary">{player(side)?.name} · Platz reserviert</Badge>)}
+        {status}
         <div className="ml-auto flex items-center gap-2">
           {connected && !royale && (!room?.game || room.game.status === "finished") && (
             <GameHistory games={games} replay={replay} error={historyError} send={send} />
@@ -66,7 +75,7 @@ export function App() {
           {!code && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen</a></Button>}
         </div>
       </header>
-      <Separator />
+      <Separator /></>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       {royale ? (
@@ -76,7 +85,22 @@ export function App() {
       ) : !state.room.game ? (
         <WaitingRoom room={state.room} me={state.side} player={player} send={send} copied={copied === "code"} onCopy={() => copy("code")} />
       ) : (
-        <Arena state={state} game={state.room.game} player={player} drafts={drafts} spyText={spyText} opponentMask={opponentMask} live={live} offset={offset} send={send} />
+        <Arena state={state} game={state.room.game} player={player} drafts={drafts} spyText={spyText} opponentMask={opponentMask} live={live} offset={offset} send={send}
+          menu={<>
+            {status}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Menü"><Ellipsis /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => copy("watch")}><Eye />Zuschauerlink kopieren</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" disabled={!connected} onSelect={() => send({ type: "leave" })}>
+                  <LogOut />{viewing ? "Zuschauen beenden" : "Duell verlassen"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>} />
       )}
     </main>
   );

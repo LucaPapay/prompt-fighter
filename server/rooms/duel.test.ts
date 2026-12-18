@@ -64,7 +64,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
   });
   const store = openStore(":memory:");
   const storage = store.startRoom(room);
-  const duel = createDuel(room, () => {}, { model: builder, powerModel, masterModel, spin, judgeModel: jury, turnMs: 60_000, storage });
+  const duel = createDuel(room, () => {}, { model: builder, powerModel, masterModel, spin, judgeModel: jury, turnMs: 60_000, storage, breakMs: 0 });
   t.after(() => {
     duel.close("A");
     store.close();
@@ -201,6 +201,29 @@ test("an empty round has nothing to play and goes straight to the verdict", asyn
   assert.equal(game.scoreA + game.scoreB, 1);
 });
 
+test("both players ready end the final test time early once the jury is done", async (t) => {
+  const jury = new MockLanguageModelV4({
+    doGenerate: async () => {
+      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", firstFeedback: "Klar.", secondFeedback: "Kurz.", originality: "first", execution: "first", reason: "Blau gewinnt." };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
+    },
+  });
+  const { duel, game, advance, submit } = startDuel(t, jury);
+  await advance(wheelMs + 60_000);
+  await advance(wheelMs + 60_000);
+  await advance(wheelMs);
+  submit("A", "Blue");
+  submit("B", "Red");
+  await advance(0);
+  const round = game.rounds.at(-1)!;
+  duel.handle("A", { type: "ready" });
+  await advance(0);
+  assert.equal(round.verdict, undefined);
+  duel.handle("B", { type: "ready" });
+  await advance(0);
+  assert.ok(round.verdict);
+});
+
 test("a fast jury stays hidden for 30 seconds after the final builds and all three pairs survive the match", async (t) => {
   const jury = new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
@@ -222,7 +245,6 @@ test("a fast jury stays hidden for 30 seconds after the final builds and all thr
     const round = game.rounds.at(-1)!;
     assert.equal(jury.doGenerateCalls.length, round.number);
     duel.handle("A", { type: "ready" });
-    duel.handle("B", { type: "ready" });
     await advance(29_999);
     const viewer: ServerMessage[] = [];
     const send = (message: ServerMessage) => viewer.push(message);

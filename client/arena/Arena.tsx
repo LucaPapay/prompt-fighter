@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
 import { eCount, maxPromptLength, rules, wordCount } from "../../shared/wheel";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
+import { playtestMs, turnBreakMs } from "../../shared/timing";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
@@ -17,13 +18,13 @@ import { ActionProgress } from "@/components/action-progress";
 import { KeybindHint } from "@/components/keybind-hint";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Megaphone } from "lucide-react";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 const sides: Side[] = ["A", "B"];
-/** Matches `playtestMs` in server/rooms/duel.ts. */
-const playtestTotal = 30;
 
-export function Arena({ state, game, player, drafts, spyText, opponentMask, live, offset, send }: {
+export function Arena({ state, game, player, drafts, spyText, opponentMask, live, offset, send, menu }: {
   state: Snapshot;
   game: Game;
   player: (side: Side) => Player | undefined;
@@ -33,6 +34,8 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   live: boolean;
   offset: number;
   send: (command: Command) => void;
+  /** Status badges and the leave menu, in place of the app header during a duel. */
+  menu?: ReactNode;
 }) {
   const { room, side: me } = state;
   const viewing = me === "viewer";
@@ -99,7 +102,11 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
           <div className="min-w-0 flex-1">
             <CardTitle id="task">{state.task?.title}</CardTitle>
-            <CardDescription>{turn.constraint ? `Neu · ${turn.constraint}` : state.task?.description}</CardDescription>
+            {turn.constraint ? (
+              <p className="flex items-baseline gap-2 text-sm font-medium">
+                <Badge>Neu in Zug {turn.number}</Badge>{turn.constraint}
+              </p>
+            ) : <CardDescription>{state.task?.description}</CardDescription>}
           </div>
           {wheel && !spinning && !turn.revealed && (
             <div className="max-w-72">
@@ -121,6 +128,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
               <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
             </DialogContent>
           </Dialog>
+          {menu}
         </Card>
       )}
 
@@ -184,14 +192,30 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           )}
         </div>
       ) : playtestSeconds > 0 ? (
-        <ActionProgress className="mx-auto max-w-xl" label="Zeit zum Ausprobieren" value={playtestTotal - playtestSeconds} max={playtestTotal}
-          hint={<CardDescription>Das Juryurteil folgt nach der Testzeit.</CardDescription>} />
+        <div className="mx-auto flex w-full max-w-2xl items-end gap-4">
+          <ActionProgress className="flex-1"
+            label={turn.number < 3 ? `Testzeit · Danach startet Zug ${turn.number + 1}` : "Testzeit · Danach entscheidet die Jury"}
+            value={(turn.number < 3 ? turnBreakMs : playtestMs) / 1000 - playtestSeconds} max={(turn.number < 3 ? turnBreakMs : playtestMs) / 1000}
+            hint={<CardDescription>Probiert eure Versionen aus. Wenn beide bereit sind, geht es sofort weiter.</CardDescription>} />
+          {!viewing && (
+            <Button disabled={ready} onClick={() => send({ type: "ready" })}>
+              {ready ? "Warten auf Gegenseite" : turn.number < 3 ? `Bereit für Zug ${turn.number + 1}` : "Fertig getestet"}
+            </Button>
+          )}
+        </div>
       ) : turn.revealed ? (
         <div role="status">
           <Shimmer>{planning ? "Der Game Master prüft beide Versionen und ergänzt die Aufgabe …"
             : state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
-      ) : !viewing && (
+      ) : !viewing && (<>
+        {turn.constraint && (
+          <Alert>
+            <Megaphone />
+            <AlertTitle>Game Master · neu in Zug {turn.number}</AlertTitle>
+            <AlertDescription>{turn.constraint} Bau das in deinen Prompt ein.</AlertDescription>
+          </Alert>
+        )}
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
@@ -216,7 +240,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
             </div>
           </PromptInputFooter>
         </PromptInput>
-      )}
+      </>)}
     </section>
   );
 }

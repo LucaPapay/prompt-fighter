@@ -1,8 +1,8 @@
 import { randomBytes, randomInt } from "node:crypto";
-import timers from "node:timers/promises";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
 import { maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
+import { playtestMs, turnBreakMs } from "../../shared/timing.ts";
 import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { nextConstraint } from "../agents/game-master.ts";
@@ -16,12 +16,13 @@ import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
 const reconnectMs = 90_000;
-const playtestMs = 30_000;
 const intermissionMs = 30_000;
 
 export type Send = (message: ServerMessage) => void;
 
 type DuelOptions = {
+  /** Testing time between turns. Tests pass 0. */
+  breakMs?: number;
   model?: LanguageModel;
   judgeModel?: LanguageModel;
   capture?: Capture;
@@ -48,6 +49,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const { signal } = controller;
   let timer: NodeJS.Timeout;
   let playtestUntil: number | undefined;
+  let skipTesting: (() => void) | undefined;
   let nextRoundAt: number | undefined;
 
   function snapshot(side: Snapshot["side"]): Snapshot {
@@ -143,6 +145,23 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     seats.clear();
   }
 
+  /** Lets both players try their builds. Ends early once both press ready. */
+  async function testingTime(ms: number) {
+    if (ms <= 0 || signal.aborted) return;
+    for (const player of room.players) if (player) player.ready = false;
+    playtestUntil = Date.now() + ms;
+    sendSnapshots();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    skipTesting = resolve;
+    const timeout = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => resolve(), { once: true });
+    await promise;
+    clearTimeout(timeout);
+    skipTesting = undefined;
+    playtestUntil = undefined;
+    for (const player of room.players) if (player) player.ready = false;
+  }
+
   function scheduleTurn() {
     const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
     turn.wheel = spin(Date.now() + spinMs + resultMs);
@@ -219,26 +238,24 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     if (signal.aborted) return;
     const brief = roundBrief(round);
     if (turn.number < 3) {
-      const constraint = await nextConstraint(masterModel, { task: brief.task, constraints: brief.constraints, builds: [brief.a, brief.b] }, signal);
+      // The game master writes the next requirement while both players test.
+      const [constraint] = await Promise.all([
+        nextConstraint(masterModel, { task: brief.task, constraints: brief.constraints, builds: [brief.a, brief.b] }, signal),
+        testingTime(options.breakMs ?? turnBreakMs),
+      ]);
       if (signal.aborted) return;
       startNextTurn(round, Date.now(), constraint);
       scheduleTurn();
     } else {
       // The jury runs during the playtest. Only the reveal waits for both to finish.
-      if (brief.a || brief.b) {
-        playtestUntil = Date.now() + playtestMs;
-        sendSnapshots();
-      }
+      const testing = brief.a || brief.b ? testingTime(playtestMs) : Promise.resolve();
       const verdict = await judge(judgeModel, { ...brief, prompts, capture: options.capture }, signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
         notifyAll({ type: "error", message });
       });
       if (signal.aborted) return;
-      if (playtestUntil !== undefined) {
-        const remaining = playtestUntil - Date.now();
-        if (remaining > 0) await timers.setTimeout(remaining, undefined, { signal });
-        playtestUntil = undefined;
-      }
+      await testing;
+      if (signal.aborted) return;
       recordVerdict(game, round.number, verdict);
       if (game.status === "between-rounds") {
         nextRoundAt = Date.now() + intermissionMs;
@@ -252,9 +269,14 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function ready(side: Side) {
-    if (room.game?.status === "playing") return;
     const [a, b] = room.players;
     const player = side === "A" ? a : b!;
+    if (room.game?.status === "playing") {
+      if (!skipTesting) return;
+      player.ready = true;
+      if (a.ready && b?.ready) skipTesting();
+      return;
+    }
     player.ready = true;
     if (a.ready && b?.ready) beginRound();
   }
