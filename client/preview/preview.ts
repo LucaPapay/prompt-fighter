@@ -24,6 +24,10 @@ export function previewDocument(round: Round | undefined, turn: Turn | undefined
   const base = rewound ? round?.turns[0] : round?.turns.findLast((t) => t.entries[side].html);
   const html = partial ?? base?.entries[side].html;
   if (!html) return;
+  return sandboxDocument(html, !!partial);
+}
+
+export function sandboxDocument(html: string, partial = false) {
   const scripts = partial ? "'none'" : "'unsafe-inline'";
   return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; form-action 'none'; base-uri 'none'">${html}`;
 }

@@ -15,8 +15,10 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
   send: (command: Command) => void;
 }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const invitation = new URLSearchParams(location.search).get("join")?.trim().toUpperCase();
+  const [code, setCode] = useState(invitation ?? "");
   const joinCode = code.trim().toUpperCase();
+  const target = rooms.find((room) => room.code === joinCode);
   const canPlay = connected && !!name.trim();
 
   function join(roomCode: string) {
@@ -38,7 +40,14 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); join(joinCode); }}>
             <Label htmlFor="code">Raumcode</Label>
             <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} placeholder="Sechs Zeichen" />
-            <Button variant="outline" disabled={!canPlay || joinCode.length !== 6}>Raum beitreten</Button>
+            {connected && joinCode && !target && (joinCode.length >= 6 || invitation === joinCode) && (
+              <CardDescription>Raum nicht gefunden oder bereits abgelaufen.</CardDescription>
+            )}
+            {target?.guest && <CardDescription>Dieser Raum ist voll. Zuschauen ist weiterhin möglich.</CardDescription>}
+            <Button variant="outline" disabled={!canPlay || !target || !!target.guest}>Raum beitreten</Button>
+            {target && <Button type="button" variant="secondary" onClick={() => send({ type: "watch", code: joinCode })}>
+              Zuschauen
+            </Button>}
           </form>
           {!live && <CardDescription>Die lokale Demo nutzt einen Klickzähler und Schlüsselwörter. Freie Prompts erfordern einen OpenAI-Schlüssel am Server.</CardDescription>}
         </CardContent>

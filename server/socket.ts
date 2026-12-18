@@ -1,15 +1,19 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
-import type { Command, ServerMessage, Snapshot } from "../shared/messages.ts";
+import type { ClientMessage, ServerMessage, Snapshot } from "../shared/messages.ts";
 import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
 import { openStore } from "./storage/store.ts";
 
-export function attachGameServer(server: EventEmitter, env: Record<string, string | undefined> = process.env) {
+function historyHash(key: unknown) {
+  if (typeof key === "string" && /^[0-9a-f]{64}$/.test(key)) return createHash("sha256").update(key).digest("hex");
+}
+
+export function attachGameServer(server: EventEmitter, env: Record<string, string | undefined> = process.env, store = openStore()) {
   const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
   const model = openai?.(env.OPENAI_MODEL || "gpt-6-luna");
   const powerModel = openai?.(env.OPENAI_POWER_MODEL || "gpt-6.1-terra");
@@ -17,7 +21,6 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
 
-  const store = openStore();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
   const games = new Map<string, ReturnType<typeof createDuel>>();
   const lobby = new Set<Send>();
@@ -63,22 +66,47 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
     send(roomList());
 
     ws.on("message", (raw) => {
-      let command: Command;
+      let command: ClientMessage;
       try {
         command = JSON.parse(raw.toString());
       } catch {
         return error("Ungültige Nachricht.");
       }
       if (!command || typeof command.type !== "string") return error("Ungültige Aktion.");
+      if (command.type === "history") {
+        const hash = historyHash(command.historyKey);
+        const unavailable = () => send({ type: "history-error", message: "Spielverlauf nicht verfügbar." });
+        if (!hash) return unavailable();
+        try {
+          if (command.gameId === undefined) return send({ type: "history", games: store.finishedGames(hash) });
+          if (!Number.isSafeInteger(command.gameId)) return unavailable();
+          const turns = store.replay(hash, command.gameId);
+          if (!turns.length) return unavailable();
+          return send({ type: "replay", gameId: command.gameId, turns });
+        } catch {
+          return unavailable();
+        }
+      }
       if (session) {
-        if (session.side !== "viewer") return session.game.handle(session.side, command);
+        if (session.side !== "viewer") {
+          if (session.game.seats.get(session.side) === send) session.game.handle(session.side, command);
+          return;
+        }
         if (command.type !== "leave") return error("Im Zuschauermodus sind keine Spielzüge möglich.");
         session.game.unwatch(send);
         return send({ type: "closed", message: "" });
       }
+      if (command.type === "resume") {
+        const game = games.get(command.code);
+        const side = game?.resume(command.token, send);
+        if (!game || !side) return send({ type: "closed", message: "Der reservierte Platz ist abgelaufen." });
+        lobby.delete(send);
+        session = { game, side };
+        return;
+      }
       if (command.type === "watch") {
         const game = games.get(command.code);
-        if (!game) return error("Dieser Raum ist nicht mehr verfügbar.");
+        if (!game) return send({ type: "closed", message: "Dieser Raum ist nicht mehr verfügbar." });
         lobby.delete(send);
         session = { game, side: "viewer" };
         return game.watch(send);
@@ -105,6 +133,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
           updateLobby();
         });
         session = { game, side: "A" };
+        game.issueSeat("A", historyHash(command.historyKey));
       } else {
         const game = games.get(command.code);
         if (!game) return error("Raum nicht gefunden. Bitte den Code prüfen.");
@@ -112,16 +141,26 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
         joinRoom(game.room, name);
         game.seats.set("B", send);
         session = { game, side: "B" };
+        game.issueSeat("B", historyHash(command.historyKey));
       }
       lobby.delete(send);
       session.game.broadcast();
       updateLobby();
     });
+    // A lost network can leave a half-open socket with no close event.
+    let alive = true;
+    ws.on("pong", () => { alive = true; });
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, 15_000);
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
+      clearInterval(heartbeat);
       lobby.delete(send);
       if (session?.side === "viewer") session.game.unwatch(send);
-      else if (session) session.game.close(session.side);
+      else if (session) session.game.disconnect(session.side, send);
     });
   });
 

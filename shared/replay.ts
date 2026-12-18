@@ -1,0 +1,28 @@
+import type { Side } from "./game.ts";
+
+export type GameSummary = {
+  id: number;
+  startedAt: number;
+  nameA: string;
+  nameB: string;
+  scoreA: number;
+  scoreB: number;
+};
+
+export type ReplayTurn = {
+  round: number;
+  turn: number;
+  title: string;
+  description: string;
+  winner: Side;
+  reason: string;
+  promptA: string | null;
+  promptB: string | null;
+  htmlA: string | null;
+  htmlB: string | null;
+};
+
+// A failed or missed turn keeps the previous build, but never one from an earlier round.
+export function versionAt(turns: ReplayTurn[], current: ReplayTurn, side: Side) {
+  return turns.findLast((t) => t.round === current.round && t.turn <= current.turn && t[`html${side}`]);
+}

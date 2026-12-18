@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Command, Draft, LobbyRoom, ServerMessage, Snapshot } from "../shared/messages";
+import { browserKey, clearInvitation, rememberSeat, returnCommand } from "./session";
+import type { ClientMessage, Command, Draft, LobbyRoom, ServerMessage, Snapshot } from "../shared/messages";
+import type { GameSummary } from "../shared/replay";
 
 type Drafts = Partial<Record<Draft["side"], Draft>>;
 
@@ -8,6 +10,9 @@ const deadlineOf = (snapshot?: Snapshot) => snapshot?.room.game?.rounds.at(-1)?.
 export function useConnection() {
   const [state, setState] = useState<Snapshot>();
   const [spyText, setSpyText] = useState("");
+  const [games, setGames] = useState<GameSummary[]>();
+  const [replay, setReplay] = useState<Extract<ServerMessage, { type: "replay" }>>();
+  const [historyError, setHistoryError] = useState("");
   const [rooms, setRooms] = useState<LobbyRoom[]>([]);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [live, setLive] = useState(false);
@@ -25,6 +30,7 @@ export function useConnection() {
 
     const apply = (snapshot?: Snapshot) => {
       if (!snapshot) {
+        setDrafts({});
         setRooms([]);
         setSpyText("");
       }
@@ -39,10 +45,26 @@ export function useConnection() {
       ws.onmessage = ({ data }) => {
         const msg: ServerMessage = JSON.parse(data);
         switch (msg.type) {
-          case "hello":
-            setConnected(true);
+          case "hello": {
             setLive(msg.live);
             setTurnSeconds(msg.turnSeconds);
+            const command = returnCommand();
+            if (command) ws.send(JSON.stringify(command));
+            else setConnected(true);
+            break;
+          }
+          case "seat":
+            rememberSeat({ type: "resume", code: msg.code, token: msg.token });
+            clearInvitation();
+            break;
+          case "history":
+            setGames(msg.games);
+            break;
+          case "replay":
+            setReplay(msg);
+            break;
+          case "history-error":
+            setHistoryError(msg.message);
             break;
           case "rooms":
             setRooms(msg.rooms);
@@ -54,6 +76,11 @@ export function useConnection() {
             setDrafts((current) => ({ ...current, [msg.side]: msg }));
             break;
           case "state":
+            if (msg.side === "viewer" && !latest.current) {
+              rememberSeat({ type: "watch", code: msg.room.code });
+              clearInvitation();
+            }
+            setConnected(true);
             if (deadlineOf(msg) !== deadlineOf(latest.current)) {
               setDrafts({});
               setSpyText("");
@@ -63,6 +90,9 @@ export function useConnection() {
             setError("");
             break;
           case "closed":
+            rememberSeat();
+            clearInvitation();
+            setConnected(true);
             apply(undefined);
             setError(msg.message);
             break;
@@ -71,27 +101,46 @@ export function useConnection() {
         }
       };
       ws.onclose = () => {
-        if (latest.current) setError(latest.current.side === "viewer"
-          ? "Verbindung unterbrochen."
-          : "Verbindung unterbrochen. Der Raum wurde geschlossen.");
-        apply(undefined);
+        if (latest.current) setError("Verbindung unterbrochen. Wiedereinstieg läuft …");
+        setRooms([]);
+        setDrafts({});
+        setSpyText("");
         setConnected(false);
         retry = window.setTimeout(connect, 1500);
       };
     }
-    connect();
-
-    return () => {
+    function reconnect() {
       clearTimeout(retry);
       ws.onclose = null;
+      ws.onmessage = null;
+      ws.close();
+      setConnected(false);
+      connect();
+    }
+    connect();
+    window.addEventListener("online", reconnect);
+
+    return () => {
+      window.removeEventListener("online", reconnect);
+      clearTimeout(retry);
+      ws.onclose = null;
+      ws.onmessage = null;
       ws.close();
     };
   }, []);
 
   const send = useCallback((command: Command) => {
     const ws = socket.current;
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(command));
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    if (command.type === "history") {
+      setHistoryError("");
+      setReplay(undefined);
+      if (command.gameId === undefined) setGames(undefined);
+    }
+    const message: ClientMessage = command.type === "create" || command.type === "join" || command.type === "history"
+      ? { ...command, historyKey: browserKey() } : command;
+    ws.send(JSON.stringify(message));
   }, []);
 
-  return { state, rooms, drafts, spyText, live, turnSeconds, connected, error, setError, offset, send };
+  return { state, rooms, games, replay, historyError, drafts, spyText, live, turnSeconds, connected, error, setError, offset, send };
 }

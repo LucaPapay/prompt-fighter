@@ -167,7 +167,44 @@ test("viewers joining mid-turn see submission status but only receive prompts an
   assert.ok(live.some((m) => m.type === "draft" && m.side === "B" && m.html?.includes("Blue")));
 });
 
-test("the server keeps a private submission through disconnect without saving the viewer's redacted copy", (t) => {
+test("a reload during a build keeps the original jobs and a late socket close cannot evict the new seat", async (t) => {
+  const { duel, submit, messages, advance, builder } = play(t);
+  duel.issueSeat("B");
+  const ticket = messages.find((m) => m.type === "seat")!;
+  const old = duel.seats.get("B")!;
+  submit("A", "Blue");
+  submit("B", "Red");
+  const resumed: ServerMessage[] = [];
+  const send = (message: ServerMessage) => resumed.push(message);
+  assert.equal(duel.resume(ticket.token, send), "B");
+  duel.disconnect("B", old);
+  await advance(0);
+  const state = resumed.findLast((m) => m.type === "state")!;
+  assert.equal(state.offline.length, 0);
+  const round = state.room.game!.rounds[0];
+  assert.match(round.turns[0].entries.A.html!, /Blue/);
+  assert.match(round.turns[0].entries.B.html!, /Red/);
+  assert.equal(round.turns.at(-1)?.number, 2);
+  assert.equal(builder.doStreamCalls.length, 2);
+});
+
+test("returning before expiry cancels the old reservation timer and a later disconnect gets a fresh window", async (t) => {
+  const { duel, messages, advance } = play(t);
+  duel.issueSeat("B");
+  const ticket = messages.find((m) => m.type === "seat")!;
+  duel.disconnect("B", duel.seats.get("B")!);
+  await advance(40_000);
+  const send = () => {};
+  assert.equal(duel.resume(ticket.token, send), "B");
+  duel.disconnect("B", send);
+  await advance(50_000);
+  assert.equal(duel.signal.aborted, false);
+  await advance(40_000);
+  assert.equal(duel.signal.aborted, true);
+  assert.equal(duel.resume(ticket.token, send), undefined);
+});
+
+test("the server keeps a private submission through explicit leave without saving the viewer's redacted copy", (t) => {
   const { duel, submit, history } = play(t);
   submit("A", "Blue");
   duel.watch(() => {});

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { versionAt } from "../../shared/replay.ts";
 import type { Game } from "../../shared/game.ts";
 import { createRoom, joinRoom } from "../rooms/rooms.ts";
 import {
@@ -62,6 +63,43 @@ test("a rematch and a reused code cannot overwrite earlier prompts, builds or sc
   assert.ok(first.closed_at);
   assert.equal(rows.at(-1)?.score_a, 0);
   assert.equal(rows.at(-1)?.html, null);
+});
+
+test("both profiles can revisit a completed match without exposing a private rematch or another room", (t) => {
+  const store = openStore(":memory:");
+  t.after(() => store.close());
+  const room = createRoom("ABC123", "Ada");
+  const session = store.startRoom(room);
+  session.historyHashes.A = "ada";
+  joinRoom(room, "Ben");
+  session.historyHashes.B = "ben";
+  room.game = createGame("elevator");
+  submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock");
+  session.save(room);
+  const id = Number(store.history(session.id)[0].game_id);
+  assert.deepEqual(store.replay("ada", id), []);
+  winRound(room.game);
+  startNextRound(room.game, "marble-run");
+  winRound(room.game);
+  session.save(room);
+  room.game = createGame("elevator");
+  submitPrompt(room.game.rounds[0].turns[0], "B", "Noch geheim");
+  session.save(room);
+
+  const games = store.finishedGames("ben");
+  assert.deepEqual(games.map((g) => g.id), [id]);
+  assert.equal(games[0].scoreA, 2);
+  const turns = store.replay("ada", id);
+  assert.deepEqual(turns, store.replay("ben", id));
+  assert.deepEqual(turns.map((t) => [t.round, t.turn]), [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]);
+  assert.equal(turns[0].promptA, "Zum 10. Stock");
+  assert.equal(turns[0].htmlA, "<p>10. Stock</p>");
+  assert.equal(turns[1].promptA, null);
+  assert.equal(versionAt(turns, turns[1], "A")?.htmlA, "<p>10. Stock</p>");
+  assert.equal(versionAt(turns, turns[3], "A"), undefined);
+  assert.doesNotMatch(JSON.stringify(turns), /Noch geheim/);
+  assert.deepEqual(store.finishedGames("cara"), []);
+  assert.deepEqual(store.replay("cara", id), []);
 });
 
 test("a failed verdict write cannot award a win without its explanation", (t) => {

@@ -2,12 +2,14 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Game, Room } from "../../shared/game.ts";
+import type { GameSummary, ReplayTurn } from "../../shared/replay.ts";
+import type { Game, Room, Side } from "../../shared/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { migrate, transaction } from "./schema.ts";
 
 export interface RoomStore {
   readonly id: number;
+  readonly historyHashes: Partial<Record<Side, string>>;
   save(room: Room): void;
   close(): void;
 }
@@ -25,12 +27,12 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   const createRoom = db.prepare("INSERT INTO rooms (code, created_at) VALUES (?, ?)");
   const closeRoom = db.prepare("UPDATE rooms SET closed_at = ? WHERE id = ? AND closed_at IS NULL");
   const savePlayer = db.prepare(`
-    INSERT INTO players (room_id, side, name, ready, inventory, power_up_pending) VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO players (room_id, side, name, ready, inventory, power_up_pending, history_hash) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (room_id, side) DO UPDATE SET ready = excluded.ready, inventory = excluded.inventory,
-      power_up_pending = excluded.power_up_pending
+      power_up_pending = excluded.power_up_pending, history_hash = excluded.history_hash
   `);
   const saveGame = db.prepare(`
-    INSERT INTO games (id, room_id, score_a, score_b, current_round, status) VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO games (id, room_id, score_a, score_b, current_round, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (id) DO UPDATE SET score_a = excluded.score_a, score_b = excluded.score_b,
       current_round = excluded.current_round, status = excluded.status
     RETURNING id
@@ -58,16 +60,16 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     ON CONFLICT (game_id, round_number) DO NOTHING
   `);
 
-  function persist(state: Room, roomId: number, previous?: { game: Game; id: number }) {
+  function persist(state: Room, roomId: number, historyHashes: RoomStore["historyHashes"], previous?: { game: Game; id: number }) {
     for (const player of state.players) {
       if (player) savePlayer.run(roomId, player.side, player.name, Number(player.ready), JSON.stringify(player.inventory),
-        Number(!!player.powerUpPending));
+        Number(!!player.powerUpPending), historyHashes[player.side] ?? null);
     }
 
     const game = state.game;
     if (!game) return;
     const previousId = previous?.game === game ? previous.id : null;
-    const id = Number(saveGame.get(previousId, roomId, game.scoreA, game.scoreB, game.currentRoundNumber, game.status)!.id);
+    const id = Number(saveGame.get(previousId, roomId, game.scoreA, game.scoreB, game.currentRoundNumber, game.status, Date.now())!.id);
 
     // A game is bounded to three rounds of three turns. Only finalized HTML is part of state.
     for (const round of game.rounds) {
@@ -88,16 +90,17 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
 
   function startRoom(room: Room): RoomStore {
     // Room codes can be reused. A rematch replaces the Game object within the same room.
+    const historyHashes: RoomStore["historyHashes"] = {};
     const initial = transaction(db, () => {
       const roomId = Number(createRoom.run(room.code, Date.now()).lastInsertRowid);
-      return { roomId, current: persist(room, roomId) };
+      return { roomId, current: persist(room, roomId, historyHashes) };
     });
     const { roomId } = initial;
     let { current } = initial;
     return {
-      id: roomId,
+      id: roomId, historyHashes,
       save(state) {
-        current = transaction(db, () => persist(state, roomId, current));
+        current = transaction(db, () => persist(state, roomId, historyHashes, current));
       },
       close() {
         closeRoom.run(Date.now(), roomId);
@@ -123,5 +126,36 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     `).all(roomId);
   }
 
-  return { startRoom, history, close: () => db.close() };
+  // A room code can be shared or reused. Only a participant's browser key unlocks finished games.
+  const accessible = `g.status = 'finished' AND g.room_id IN (
+    SELECT room_id FROM players WHERE history_hash = ?
+  )`;
+  const listGames = db.prepare(`
+    SELECT g.id, g.started_at AS startedAt, a.name AS nameA, b.name AS nameB, g.score_a AS scoreA, g.score_b AS scoreB
+    FROM games g
+    JOIN players a ON a.room_id = g.room_id AND a.side = 'A'
+    JOIN players b ON b.room_id = g.room_id AND b.side = 'B'
+    WHERE ${accessible} ORDER BY g.id DESC
+  `);
+  const replayGame = db.prepare(`
+    SELECT t.round_number AS round, t.turn_number AS turn, r.task_title AS title, r.task_description AS description,
+      v.winner_side AS winner, v.reason, a.prompt AS promptA, b.prompt AS promptB, a.html AS htmlA, b.html AS htmlB
+    FROM games g JOIN rounds r ON r.game_id = g.id
+    JOIN turns t USING (game_id, round_number)
+    JOIN verdicts v USING (game_id, round_number)
+    JOIN entries a USING (game_id, round_number, turn_number)
+    JOIN entries b USING (game_id, round_number, turn_number)
+    WHERE ${accessible} AND g.id = ? AND t.revealed = 1 AND a.side = 'A' AND b.side = 'B'
+    ORDER BY t.round_number, t.turn_number
+  `);
+
+  function finishedGames(hash: string) {
+    return listGames.all(hash) as GameSummary[];
+  }
+
+  function replay(hash: string, gameId: number) {
+    return replayGame.all(hash, gameId) as ReplayTurn[];
+  }
+
+  return { startRoom, history, finishedGames, replay, close: () => db.close() };
 }

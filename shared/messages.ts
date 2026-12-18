@@ -1,8 +1,11 @@
 import type { Item, Room, Side, Task } from "./game.ts";
+import type { GameSummary, ReplayTurn } from "./replay.ts";
 
 export type LobbyRoom = { code: string; host: string; guest?: string };
 
 export type Command =
+  | { type: "resume"; code: string; token: string }
+  | { type: "history"; gameId?: number }
   | { type: "create"; name: string }
   | { type: "join"; name: string; code: string }
   | { type: "watch"; code: string }
@@ -12,6 +15,8 @@ export type Command =
   | { type: "typing"; deadline: number; text: string }
   | { type: "prompt"; text: string; deadline: number };
 
+export type ClientMessage = Command & { historyKey?: string };
+
 export type Snapshot = {
   type: "state";
   side: Side | "viewer";
@@ -20,6 +25,7 @@ export type Snapshot = {
   now: number;
   turnMs: number;
   nextRoundAt?: number;
+  offline: Side[];
 };
 
 export type Draft = {
@@ -31,6 +37,10 @@ export type Draft = {
 };
 
 export type ServerMessage =
+  | { type: "seat"; code: string; token: string }
+  | { type: "history"; games: GameSummary[] }
+  | { type: "replay"; gameId: number; turns: ReplayTurn[] }
+  | { type: "history-error"; message: string }
   | Draft
   | { type: "spy"; deadline: number; text: string }
   | Snapshot

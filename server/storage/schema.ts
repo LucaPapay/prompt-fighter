@@ -16,7 +16,7 @@ export function transaction<T>(db: DatabaseSync, write: () => T): T {
 export function migrate(db: DatabaseSync) {
   transaction(db, () => {
     const version = db.prepare("PRAGMA user_version").get()!.user_version;
-    if (typeof version !== "number" || version < 0 || version > 4) {
+    if (typeof version !== "number" || version < 0 || version > 5) {
       throw new Error("Unsupported Prompt Fighter database version");
     }
     if (version === 0) db.exec(`
@@ -101,6 +101,13 @@ export function migrate(db: DatabaseSync) {
     if (version < 4) db.exec(`
       ALTER TABLE turns ADD COLUMN wheel TEXT;
       PRAGMA user_version = 4;
+    `);
+
+    if (version < 5) db.exec(`
+      ALTER TABLE players ADD COLUMN history_hash TEXT;
+      CREATE INDEX players_by_history ON players (history_hash, room_id);
+      ALTER TABLE games ADD COLUMN started_at INTEGER;
+      PRAGMA user_version = 5;
     `);
 
     // The catalog follows the bundled tasks. Past rounds retain their original wording.

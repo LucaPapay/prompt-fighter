@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
 import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
@@ -12,6 +12,7 @@ import { challengeWinner, spinWheel } from "../rounds/wheel.ts";
 import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
+const reconnectMs = 90_000;
 const intermissionMs = 30_000;
 
 export type Send = (message: ServerMessage) => void;
@@ -30,6 +31,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const pool = model ? items : items.filter((item) => item !== "Power-up");
   const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
+  const tickets = new Map<string, Side>();
+  const offline = new Map<Side, NodeJS.Timeout>();
   const viewers = new Set<Send>();
   const drafts = new Map<Side, Draft>();
   const controller = new AbortController();
@@ -39,7 +42,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
 
   function snapshot(side: Snapshot["side"]): Snapshot {
     const current = room.game?.rounds.at(-1);
-    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs, nextRoundAt,
+    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs, nextRoundAt, offline: [...offline.keys()],
       task: current && tasksById.get(current.taskId) };
   }
 
@@ -47,6 +50,36 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     viewers.add(send);
     send(snapshot("viewer"));
     for (const draft of drafts.values()) send(draft);
+  }
+
+  function issueSeat(side: Side, historyHash?: string) {
+    const token = randomBytes(32).toString("hex");
+    tickets.set(token, side);
+    storage.historyHashes[side] = historyHash;
+    seats.get(side)!({ type: "seat", token, code: room.code });
+  }
+
+  function disconnect(side: Side, send: Send) {
+    if (seats.get(side) !== send) return;
+    // Keep the seat occupied while the existing turn and agent jobs continue.
+    seats.set(side, () => {});
+    offline.set(side, setTimeout(() => {
+      close(undefined, "Die Verbindung wurde nicht innerhalb von 90 Sekunden wiederhergestellt.");
+    }, reconnectMs));
+    sendSnapshots();
+  }
+
+  function resume(token: string, send: Send) {
+    const side = tickets.get(token);
+    if (!side) return;
+    clearTimeout(offline.get(side));
+    offline.delete(side);
+    // A reload can reach us before the previous socket has closed.
+    seats.get(side)!({ type: "closed", message: "Dieser Platz ist jetzt in einem anderen Tab aktiv." });
+    seats.set(side, send);
+    sendSnapshots();
+    for (const draft of drafts.values()) send(draft);
+    return side;
   }
 
   function broadcast() {
@@ -57,6 +90,10 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       console.error("Could not save duel", error instanceof Error ? error.name : "Unknown error");
       return close(undefined, "Der Spielstand konnte nicht gespeichert werden. Der Raum wurde geschlossen.");
     }
+    sendSnapshots();
+  }
+
+  function sendSnapshots() {
     for (const [side, send] of seats) send(snapshot(side));
     if (viewers.size) {
       const state = snapshot("viewer");
@@ -72,6 +109,9 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   function close(leaver?: Side, failure = "Fehler beim Erstellen oder Bewerten. Bitte ein neues Spiel starten.") {
     if (signal.aborted) return;
     clearTimeout(timer);
+    for (const timeout of offline.values()) clearTimeout(timeout);
+    offline.clear();
+    tickets.clear();
     controller.abort();
     try {
       storage.close();
@@ -279,5 +319,5 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     if (!turn.revealed) broadcast();
   }
 
-  return { room, seats, watch, unwatch: (send: Send) => viewers.delete(send), broadcast, handle, close, signal };
+  return { room, seats, issueSeat, disconnect, resume, watch, unwatch: (send: Send) => viewers.delete(send), broadcast, handle, close, signal };
 }

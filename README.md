@@ -16,6 +16,12 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 - **Local demo** runs without credentials. All tasks use the same neutral click counter. Try “Dunkelmodus, große Schrift, Animation, Neustart” or switch the button color with “rot” or “grün”. The demo counts the four optional features. It breaks ties by lot.
 - **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players start with `OPENAI_MODEL` (default `gpt-6-luna`). Power-up selects `OPENAI_POWER_MODEL` (default `gpt-6.1-terra`) for one turn and can cost more per token. The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
 
+## Invitations, reconnect and history
+
+- **Einladungslink kopieren** shares a prefilled room code. The recipient enters a name and joins the free seat. **Zuschauerlink kopieren** opens spectator mode directly, even in a full room. Neither link contains credentials.
+- Reloading the same tab rejoins automatically. Each player’s seat stays reserved for 90 seconds after a disconnect. The clock keeps running and missed turns still count. **Verlassen** ends the room immediately for players and only exits the view for spectators.
+- **Spielverlauf** opens completed matches played in this browser profile on this origin. Select a match, round and turn to compare the revealed prompts and the last working builds at that point. Replays use saved HTML without model calls. Anyone sharing the profile can view its matches. Clearing site data loses access.
+
 ## How a turn works
 
 Each player can submit once. Except for Spion, prompts stay hidden until each player has submitted or reached their own deadline. It then runs the submitted requests in parallel. Players and the judge see the challenge. Builders receive only their own prompt history, previous working HTML and generic technical instructions. Players must describe what to build. A missed submission skips generation. Both agents share a 45-second clock and each gets up to 6,000 output tokens, including one possible retry. GPT-6 builds use low reasoning effort. A permanent error or an interrupted generation with unknown remaining budget ends that attempt. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
@@ -42,6 +48,6 @@ Inventories are visible to everyone and carry over across rounds and rematches i
 
 - Vite serves the React and shadcn/ui client (`client/`, `@/` alias) and attaches the WebSocket game API at `/ws`. See `shared/messages.ts` for the protocol. No separate HTTP gameplay API is needed.
 - The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, inventories, item uses, wheel outcomes, prizes, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
-- Active connections and timers live in memory. When a player leaves, reloads or disconnects, the room closes for everyone. Saved games survive a restart, but resuming play is not implemented yet.
+- Active rooms, seat tokens and timers live in memory. Restarting the server ends active games. Finished games remain available through a separate browser key whose hash is stored with each player. Games saved before browser keys were introduced have no associated profile.
 - `pnpm server` runs the WebSocket server alone on `ws://127.0.0.1:3001/ws` using shell environment variables. It is independent of the Vite session.
 - `pnpm test` runs offline model and AI SDK tests. `pnpm build` type-checks both sides and bundles the client. `pnpm exec vite preview` serves the build with the same game API.
