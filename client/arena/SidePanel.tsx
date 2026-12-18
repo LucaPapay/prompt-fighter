@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import type { Entry, Player, Round, Side, Turn } from "../../shared/game";
-import type { Draft } from "../../shared/messages";
+import type { Draft, Snapshot } from "../../shared/messages";
 import { currentDraft, isBuilding } from "../preview/preview";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
@@ -42,7 +42,7 @@ function thinking(streaming: boolean, duration?: number) {
 /** One player's column: live preview on top, agent chat below. */
 export function SidePanel({ side, me, player, round, turn, drafts, preview, submitted }: {
   side: Side;
-  me: Side;
+  me: Snapshot["side"];
   player?: Player;
   round: Round;
   turn: Turn;
@@ -72,7 +72,7 @@ export function SidePanel({ side, me, player, round, turn, drafts, preview, subm
         <ConversationContent>
           {visible.length === 0 && (
             <ConversationEmptyState title={side === me ? "Noch keine Nachricht" : "Verdeckt"}
-              description={side === me ? "Ihr Prompt erscheint hier." : "Der Prompt bleibt bis zum Ablauf der Zeit verdeckt."} />
+              description={side === me ? "Ihr Prompt erscheint hier." : "Der Prompt bleibt verdeckt, bis beide abgegeben haben oder die Zeit abläuft."} />
           )}
           {visible.map((past) => {
             const entry = past.entries[side];

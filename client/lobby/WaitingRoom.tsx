@@ -6,11 +6,11 @@ import { PlayerCard } from "@/components/player-card";
 
 export function WaitingRoom({ room, me, player, send }: {
   room: Snapshot["room"];
-  me: Side;
+  me: Snapshot["side"];
   player: (side: Side) => Player | undefined;
   send: (command: Command) => void;
 }) {
-  const ready = player(me)?.ready;
+  const ready = me !== "viewer" && player(me)?.ready;
   return (
     <Card className="m-auto w-full max-w-md">
       <CardHeader>
@@ -26,9 +26,11 @@ export function WaitingRoom({ room, me, player, send }: {
               statusLabel={!seat ? "Nicht verbunden" : seat.ready ? "Bereit" : "Warten"} />
           );
         })}
-        <Button disabled={ready} onClick={() => send({ type: "ready" })}>
-          {ready ? "Bereit · Warten auf Gegenseite" : "Bereit"}
-        </Button>
+        {me !== "viewer" && (
+          <Button disabled={ready} onClick={() => send({ type: "ready" })}>
+            {ready ? "Bereit · Warten auf Gegenseite" : "Bereit"}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

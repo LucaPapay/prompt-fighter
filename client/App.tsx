@@ -11,10 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
 export function App() {
-  const { state, drafts, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
+  const { state, rooms, drafts, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
   const [copied, setCopied] = useState(false);
   const room = state?.room;
-  const me: Side = state?.side ?? "A";
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
 
   useEffect(() => setCopied(false), [room?.code]);
@@ -35,6 +34,7 @@ export function App() {
       <header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
         <Badge variant="secondary">{!connected ? "Verbinden …" : live ? "Live · KI" : "Lokale Demo"}</Badge>
+        {state?.side === "viewer" && <Badge variant="outline">Zuschauermodus</Badge>}
         {room && (
           <>
             <Badge variant="outline" className="ml-auto">Raum <span id="room-code">{room.code}</span></Badge>
@@ -46,12 +46,12 @@ export function App() {
       <Separator />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      {!room ? (
-        <Lobby connected={connected} live={live} turnSeconds={turnSeconds} send={send} />
-      ) : !room.game ? (
-        <WaitingRoom room={room} me={me} player={player} send={send} />
-      ) : state && (
-        <Arena state={state} game={room.game} me={me} player={player} drafts={drafts} live={live} offset={offset} send={send} />
+      {!state ? (
+        <Lobby rooms={rooms} connected={connected} live={live} turnSeconds={turnSeconds} send={send} />
+      ) : !state.room.game ? (
+        <WaitingRoom room={state.room} me={state.side} player={player} send={send} />
+      ) : (
+        <Arena state={state} game={state.room.game} player={player} drafts={drafts} live={live} offset={offset} send={send} />
       )}
     </main>
   );

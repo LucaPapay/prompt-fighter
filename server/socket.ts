@@ -4,8 +4,7 @@ import type { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
-import type { Side } from "../shared/game.ts";
-import type { Command } from "../shared/messages.ts";
+import type { Command, ServerMessage, Snapshot } from "../shared/messages.ts";
 import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
 
@@ -18,6 +17,20 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
   const games = new Map<string, ReturnType<typeof createDuel>>();
+  const lobby = new Set<Send>();
+
+  function roomList(): ServerMessage {
+    const rooms = Array.from(games.values(), ({ room }) => ({
+      code: room.code, host: room.players[0].name, guest: room.players[1]?.name,
+    }));
+    return { type: "rooms", rooms };
+  }
+
+  function updateLobby() {
+    const message = roomList();
+    for (const send of lobby) send(message);
+  }
+
   function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     if (req.url !== "/ws") return;
     const origin = req.headers.origin;
@@ -30,13 +43,21 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   server.on("upgrade", upgrade);
 
   sockets.on("connection", (ws) => {
-    let seat: { game: ReturnType<typeof createDuel>; side: Side } | undefined;
+    let session: { game: ReturnType<typeof createDuel>; side: Snapshot["side"] } | undefined;
     const send: Send = (message) => {
-      if (message.type === "closed") seat = undefined;
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify(message));
+      if (message.type === "closed") {
+        session = undefined;
+        lobby.add(send);
+        send(roomList());
+      }
     };
     const error = (message: string) => send({ type: "error", message });
     send({ type: "hello", live: !!model, turnSeconds: seconds });
+
+    lobby.add(send);
+    send(roomList());
 
     ws.on("message", (raw) => {
       let command: Command;
@@ -46,7 +67,19 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
         return error("Ungültige Nachricht.");
       }
       if (!command || typeof command.type !== "string") return error("Ungültige Aktion.");
-      if (seat) return seat.game.handle(seat.side, command);
+      if (session) {
+        if (session.side !== "viewer") return session.game.handle(session.side, command);
+        if (command.type !== "leave") return error("Im Zuschauermodus sind keine Spielzüge möglich.");
+        session.game.unwatch(send);
+        return send({ type: "closed", message: "" });
+      }
+      if (command.type === "watch") {
+        const game = games.get(command.code);
+        if (!game) return error("Dieser Raum ist nicht mehr verfügbar.");
+        lobby.delete(send);
+        session = { game, side: "viewer" };
+        return game.watch(send);
+      }
       if (command.type !== "create" && command.type !== "join") return error("Bitte zuerst einem Raum beitreten.");
       const name = typeof command.name === "string" && command.name.trim();
       if (!name || name.length > 30) return error("Bitte einen Namen mit bis zu 30 Zeichen eingeben.");
@@ -56,20 +89,29 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
         do code = randomBytes(3).toString("hex").toUpperCase(); while (games.has(code));
         const game = createDuel(createRoom(code, name), send, model, seconds * 1000, judgeModel);
         games.set(code, game);
-        game.signal.addEventListener("abort", () => games.delete(code));
-        seat = { game, side: "A" };
+        game.signal.addEventListener("abort", () => {
+          games.delete(code);
+          updateLobby();
+        });
+        session = { game, side: "A" };
       } else {
         const game = games.get(command.code);
         if (!game) return error("Raum nicht gefunden. Bitte den Code prüfen.");
         if (game.seats.has("B")) return error("Dieser Raum ist bereits voll.");
         joinRoom(game.room, name);
         game.seats.set("B", send);
-        seat = { game, side: "B" };
+        session = { game, side: "B" };
       }
-      seat.game.broadcast();
+      lobby.delete(send);
+      session.game.broadcast();
+      updateLobby();
     });
     ws.on("error", () => ws.terminate());
-    ws.on("close", () => seat?.game.close(seat.side));
+    ws.on("close", () => {
+      lobby.delete(send);
+      if (session?.side === "viewer") session.game.unwatch(send);
+      else if (session) session.game.close(session.side);
+    });
   });
 
   server.once("close", () => {

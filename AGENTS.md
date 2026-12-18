@@ -8,3 +8,5 @@
 - Keep the interface unstyled during iteration. Use components with their default appearance. Limit extra classes to layout and sizing. Defer custom themes, decorative styling and bespoke controls until explicitly requested.
 - Keep both chats and both current output previews visible together in the arena.
 - Use the Vercel AI SDK for player chats and judging.
+- During the hackathon, use the build and focused automated checks. Save browser walkthroughs, click testing and end-to-end playthroughs for the final test session unless explicitly requested earlier.
+- Push completed work after pulling the latest changes and aligning the implementation with the current project patterns. For agents sharing one checkout, coordinate the pull, review and push through the parent agent.

@@ -56,7 +56,7 @@ function play(t: TestContext, jury?: MockLanguageModelV4) {
     t.mock.timers.tick(ms);
     await setImmediate();
   }
-  return { game, round, submit, messages, advance };
+  return { duel, game, round, submit, messages, advance };
 }
 
 test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
@@ -122,4 +122,22 @@ test("a jury outage pauses the round with both builds and awards exactly one win
   assert.equal(round.verdict?.winnerSide, pair.indexOf("Blue") > pair.indexOf("Red") ? "A" : "B");
   assert.equal(game.status, "between-rounds");
   assert.equal(game.scoreA + game.scoreB, 1);
+});
+
+test("viewers joining mid-turn see submission status but only receive prompts and drafts after reveal", async (t) => {
+  const { duel, submit, advance } = play(t);
+  submit("B", "Blue");
+  const live: ServerMessage[] = [];
+  duel.watch((message) => live.push(message));
+  const initial = live[0];
+  assert.ok(initial.type === "state" && initial.side === "viewer");
+  assert.ok(initial.room.submitted.B);
+  assert.doesNotMatch(JSON.stringify(live), /Blue/);
+  submit("A", "Red");
+  await advance(100);
+  const reveal = live.find((m) => m.type === "state" && m.room.game?.rounds[0].turns[0].revealed);
+  assert.ok(reveal && reveal.type === "state");
+  assert.equal(reveal.room.game!.rounds[0].turns[0].entries.B.prompt, "Blue");
+  assert.ok(live.some((m) => m.type === "draft" && m.side === "A" && m.html?.includes("Red")));
+  assert.ok(live.some((m) => m.type === "draft" && m.side === "B" && m.html?.includes("Blue")));
 });

@@ -24,20 +24,20 @@ function useNow() {
   return now;
 }
 
-export function Arena({ state, game, me, player, drafts, live, offset, send }: {
+export function Arena({ state, game, player, drafts, live, offset, send }: {
   state: Snapshot;
   game: Game;
-  me: Side;
   player: (side: Side) => Player | undefined;
   drafts: Partial<Record<Side, Draft>>;
   live: boolean;
   offset: number;
   send: (command: Command) => void;
 }) {
-  const { room } = state;
+  const { room, side: me } = state;
+  const viewing = me === "viewer";
   const round = game.rounds.at(-1);
   const turn = round?.turns.at(-1);
-  const mine = turn?.entries[me];
+  const mine = viewing ? undefined : turn?.entries[me];
   const now = useNow();
   const [prompt, setPrompt] = useState("");
 
@@ -47,10 +47,10 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
   if (!round || !turn) return null;
 
   const ms = Math.min(state.turnMs, Math.max(0, turn.deadline - offset - now));
-  const locked = !!mine?.prompt || turn.revealed || ms === 0;
+  const locked = viewing || !!mine?.prompt || turn.revealed || ms === 0;
   const judging = turn.number === 3 && Object.values(turn.entries)
     .every((entry) => !entry.prompt || entry.html !== undefined);
-  const ready = player(me)?.ready;
+  const ready = !viewing && player(me)?.ready;
   const verdict = round.verdict;
   const finished = game.status === "finished";
 
@@ -85,27 +85,29 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
         {sides.map((side) => (
           <SidePanel key={side} side={side} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
             preview={previewDocument(round, turn, drafts, side)}
-            submitted={me === side ? !!mine?.prompt : room.opponentSubmitted} />
+            submitted={room.submitted[side]} />
         ))}
       </div>
 
       {verdict ? (
         <div className="flex items-center gap-4">
           <div className="grid flex-1 gap-2">
-            <MatchBanner open tone={verdict.winnerSide === me ? "victory" : "defeat"}
-              title={verdict.winnerSide === me ? "Sieg" : "Niederlage"}
+            <MatchBanner open tone={viewing ? "neutral" : verdict.winnerSide === me ? "victory" : "defeat"}
+              title={viewing ? "Ergebnis" : verdict.winnerSide === me ? "Sieg" : "Niederlage"}
               subtitle={`${player(verdict.winnerSide)?.name} gewinnt ${finished ? "das Duell" : "die Runde"} · ${game.scoreA} : ${game.scoreB}`} />
             <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
           </div>
-          <Button disabled={ready} onClick={() => send({ type: "ready" })}>
-            {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Nächste Runde"}
-          </Button>
+          {!viewing && (
+            <Button disabled={ready} onClick={() => send({ type: "ready" })}>
+              {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Nächste Runde"}
+            </Button>
+          )}
         </div>
       ) : turn.revealed ? (
         <div role="status">
           <Shimmer>{judging ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
-      ) : (
+      ) : !viewing && (
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={2000}
@@ -115,7 +117,7 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
           <PromptInputFooter>
             <PromptInputTools>
               <CardDescription>
-                {mine?.prompt ? "Abgegeben · " : ""}{room.opponentSubmitted ? "Gegenseite hat abgegeben" : "Verdeckt bis zum Zeitablauf"}
+                {mine?.prompt ? "Abgegeben · " : ""}{room.opponentSubmitted ? "Gegenseite hat abgegeben" : "Verdeckt bis zur zweiten Abgabe oder zum Zeitablauf"}
               </CardDescription>
             </PromptInputTools>
             <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />

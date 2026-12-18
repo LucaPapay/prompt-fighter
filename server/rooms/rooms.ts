@@ -1,4 +1,5 @@
-import type { Room, RoomCode, Side } from "../../shared/game.ts";
+import type { Room, RoomCode } from "../../shared/game.ts";
+import type { Snapshot } from "../../shared/messages.ts";
 import { createGame, latestHtml } from "../rounds/game.ts";
 
 export function createRoom(code: RoomCode, name: string): Room {
@@ -17,8 +18,8 @@ export function startGame(room: Room, taskId: string, now = Date.now()): void {
   room.game = createGame(taskId, now);
 }
 
-/** Send this snapshot only to the socket bound to the given seat. */
-export function roomForPlayer(room: Room, side: Side) {
+/** Only a player's own socket may see their prompt before reveal. */
+export function roomForPlayer(room: Room, side: Snapshot["side"]) {
   const snapshot = structuredClone(room);
   const round = snapshot.game?.rounds.at(-1);
   const turn = round?.turns.at(-1);
@@ -30,9 +31,15 @@ export function roomForPlayer(room: Room, side: Side) {
       }
     }
   }
-  const opponent = side === "A" ? "B" : "A";
-  const entry = turn?.entries[opponent];
-  const opponentSubmitted = entry?.prompt !== undefined;
-  if (entry && !turn?.revealed) delete entry.prompt;
-  return { ...snapshot, opponentSubmitted };
+  const submitted = {
+    A: turn?.entries.A.prompt !== undefined,
+    B: turn?.entries.B.prompt !== undefined,
+  };
+  if (turn && !turn.revealed) {
+    for (const entry of Object.values(turn.entries)) {
+      if (entry.side !== side) delete entry.prompt;
+    }
+  }
+  const opponentSubmitted = side !== "viewer" && submitted[side === "A" ? "B" : "A"];
+  return { ...snapshot, submitted, opponentSubmitted };
 }

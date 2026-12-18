@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Command, Draft, ServerMessage, Snapshot } from "../shared/messages";
+import type { Command, Draft, LobbyRoom, ServerMessage, Snapshot } from "../shared/messages";
 
 type Drafts = Partial<Record<Draft["side"], Draft>>;
 
@@ -7,6 +7,7 @@ const deadlineOf = (snapshot?: Snapshot) => snapshot?.room.game?.rounds.at(-1)?.
 
 export function useConnection() {
   const [state, setState] = useState<Snapshot>();
+  const [rooms, setRooms] = useState<LobbyRoom[]>([]);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [live, setLive] = useState(false);
   const [turnSeconds, setTurnSeconds] = useState(60);
@@ -22,6 +23,7 @@ export function useConnection() {
     let ws: WebSocket;
 
     const apply = (snapshot?: Snapshot) => {
+      if (!snapshot) setRooms([]);
       latest.current = snapshot;
       setState(snapshot);
     };
@@ -37,6 +39,9 @@ export function useConnection() {
             setConnected(true);
             setLive(msg.live);
             setTurnSeconds(msg.turnSeconds);
+            break;
+          case "rooms":
+            setRooms(msg.rooms);
             break;
           case "draft":
             setDrafts((current) => ({ ...current, [msg.side]: msg }));
@@ -56,7 +61,9 @@ export function useConnection() {
         }
       };
       ws.onclose = () => {
-        if (latest.current) setError("Verbindung unterbrochen. Der Raum wurde geschlossen.");
+        if (latest.current) setError(latest.current.side === "viewer"
+          ? "Verbindung unterbrochen."
+          : "Verbindung unterbrochen. Der Raum wurde geschlossen.");
         apply(undefined);
         setConnected(false);
         retry = window.setTimeout(connect, 1500);
@@ -76,5 +83,5 @@ export function useConnection() {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(command));
   }, []);
 
-  return { state, drafts, live, turnSeconds, connected, error, setError, offset, send };
+  return { state, rooms, drafts, live, turnSeconds, connected, error, setError, offset, send };
 }

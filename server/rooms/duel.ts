@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { Room, Side, Turn } from "../../shared/game.ts";
-import type { Command, ServerMessage } from "../../shared/messages.ts";
+import type { Command, Draft, ServerMessage, Snapshot } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
@@ -12,16 +12,35 @@ export type Send = (message: ServerMessage) => void;
 
 export function createDuel(room: Room, host: Send, model: LanguageModel | undefined, turnMs: number, judgeModel = model) {
   const seats = new Map<Side, Send>([["A", host]]);
+  const viewers = new Set<Send>();
+  const drafts = new Map<Side, Draft>();
   const controller = new AbortController();
   const { signal } = controller;
   let timer: NodeJS.Timeout;
 
-  function broadcast() {
+  function snapshot(side: Snapshot["side"]): Snapshot {
     const current = room.game?.rounds.at(-1);
-    for (const [side, send] of seats) {
-      send({ type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs,
-        task: current && tasksById.get(current.taskId) });
+    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs,
+      task: current && tasksById.get(current.taskId) };
+  }
+
+  function watch(send: Send) {
+    viewers.add(send);
+    send(snapshot("viewer"));
+    for (const draft of drafts.values()) send(draft);
+  }
+
+  function broadcast() {
+    for (const [side, send] of seats) send(snapshot(side));
+    if (viewers.size) {
+      const state = snapshot("viewer");
+      for (const send of viewers) send(state);
     }
+  }
+
+  function notifyAll(message: Draft | { type: "error"; message: string }) {
+    for (const send of seats.values()) send(message);
+    for (const send of viewers) send(message);
   }
 
   function close(leaver?: Side) {
@@ -32,6 +51,8 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
         : side === leaver ? "" : "Die Gegenseite hat den Raum verlassen.";
       send({ type: "closed", message });
     }
+    for (const send of viewers) send({ type: "closed", message: "Das Duell wurde beendet." });
+    viewers.clear();
     seats.clear();
   }
 
@@ -64,7 +85,9 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
     const task = tasksById.get(round.taskId)!;
     await Promise.all(jobs.map(async ({ side }) => {
       function update(reply: string, html?: string) {
-        for (const send of seats.values()) send({ type: "draft", side, deadline: turn.deadline, reply, html });
+        const draft: Draft = { type: "draft", side, deadline: turn.deadline, reply, html };
+        drafts.set(side, draft);
+        notifyAll(draft);
       }
 
       let result;
@@ -80,6 +103,7 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
         result = { reply, html: undefined };
       }
       if (signal.aborted) return;
+      drafts.delete(side);
       recordBuild(turn, side, result.reply, result.html);
       broadcast();
     }));
@@ -90,7 +114,7 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
     } else {
       const verdict = await judge(judgeModel, task, latestHtml(round, "A"), latestHtml(round, "B"), signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
-        for (const send of seats.values()) send({ type: "error", message });
+        notifyAll({ type: "error", message });
       });
       if (signal.aborted) return;
       recordVerdict(game, round.number, verdict);
@@ -127,5 +151,5 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
     broadcast();
   }
 
-  return { room, seats, broadcast, handle, close, signal };
+  return { room, seats, watch, unwatch: (send: Send) => viewers.delete(send), broadcast, handle, close, signal };
 }
