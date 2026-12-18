@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 export function AchievementToast({
   open,
   title,
+  eyebrow = "Achievement unlocked",
   description,
   icon = <Trophy className="size-5" />,
   duration = 6000,
@@ -16,6 +17,8 @@ export function AchievementToast({
 }: Omit<ComponentProps<"div">, "title"> & {
   open: boolean;
   title: string;
+  /** Small label above the title. */
+  eyebrow?: string;
   description?: string;
   icon?: ReactNode;
   /** Milliseconds until `onDismiss` fires. `0` keeps the toast open. */
@@ -51,7 +54,7 @@ export function AchievementToast({
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-[family-name:var(--crit-font,var(--font-mono))] [font-style:var(--crit-italic,normal)] text-[0.6875rem] tracking-widest text-primary uppercase">
-              Achievement unlocked
+              {eyebrow}
             </p>
             <p className="truncate text-sm font-semibold">{title}</p>
             {description && (

@@ -6,6 +6,9 @@ export function CooldownIndicator({
   label,
   remaining,
   duration,
+  showValue = true,
+  sweep = "remaining",
+  sweepClassName,
   className,
   children,
   ...props
@@ -16,6 +19,12 @@ export function CooldownIndicator({
   remaining: number;
   /** Full cooldown in seconds. */
   duration: number;
+  /** Show the seconds over the icon. */
+  showValue?: boolean;
+  /** Which part the overlay covers: the time left (default) or the time already used. */
+  sweep?: "remaining" | "elapsed";
+  /** Classes for the sweep overlay, for example a stronger fill. */
+  sweepClassName?: string;
 }) {
   const active = remaining > 0;
   const left = duration > 0 ? Math.min(1, remaining / duration) : 0;
@@ -37,17 +46,21 @@ export function CooldownIndicator({
         <>
           <span
             aria-hidden
-            className="absolute inset-0 bg-background/70"
+            className={cn("absolute inset-0 bg-background/70", sweepClassName)}
             style={{
-              maskImage: `conic-gradient(transparent ${(1 - left) * 360}deg, black 0deg)`,
+              maskImage: sweep === "elapsed"
+                ? `conic-gradient(black ${(1 - left) * 360}deg, transparent 0deg)`
+                : `conic-gradient(transparent ${(1 - left) * 360}deg, black 0deg)`,
             }}
           />
-          <span
-            aria-hidden
-            className="absolute font-[family-name:var(--crit-font,var(--font-mono))] [font-style:var(--crit-italic,normal)] text-base font-semibold text-foreground tabular-nums"
-          >
-            {remaining < 10 ? remaining.toFixed(1) : Math.ceil(remaining)}
-          </span>
+          {showValue && (
+            <span
+              aria-hidden
+              className="absolute font-[family-name:var(--crit-font,var(--font-mono))] [font-style:var(--crit-italic,normal)] text-base font-semibold text-foreground tabular-nums"
+            >
+              {remaining < 10 ? remaining.toFixed(1) : Math.ceil(remaining)}
+            </span>
+          )}
         </>
       )}
     </div>

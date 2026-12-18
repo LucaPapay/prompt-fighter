@@ -25,55 +25,65 @@ const minSlots = 3;
  * Square item slots for one player. Both players see both inventories; only the
  * owner can use theirs while the turn is open.
  */
-export function Inventory({ player, usable, round, submitted, now, send }: {
+export function Inventory({ player, usable, round, submitted, now, send, onSabotage }: {
   player: Player;
   usable: boolean;
   round: Round;
   submitted: Snapshot["room"]["submitted"];
   now: number;
   send: (command: Command) => void;
+  /** Sabotage needs extra text, so the parent shows a form instead of sending right away. */
+  onSabotage: () => void;
 }) {
   const turn = round.turns.at(-1)!;
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState("");
   const slots = Math.max(minSlots, player.inventory.length);
 
   return (
-    <div className="grid gap-2">
-      <div role="list" aria-label={`Items ${player.name}`} className="flex gap-2">
-        {Array.from({ length: slots }, (_, index) => {
-          const item = player.inventory[index];
-          if (!item) return <ItemSlot key={`empty-${index}`} role="listitem" disabled />;
-          const { icon: Icon, rarity, description } = details[item];
-          const blocked = usable ? itemBlocked(round, player.side, item, submitted, now) : undefined;
-          return (
-            <ItemSlot key={`${item}-${index}`} role="listitem" label={item} rarity={rarity}
-              disabled={!usable || turn.revealed || !!blocked}
-              tooltip={<ItemTooltip name={item} rarity={rarity} description={blocked ?? description} />}
-              onClick={() => {
-                if (item === "Sabotage") setEditing(!editing);
-                else send({ type: "item", item, deadline: turn.deadline });
-              }}>
-              <Icon />
-            </ItemSlot>
-          );
-        })}
-      </div>
-      {usable && editing && !turn.revealed && (
-        <form className="flex items-center gap-2" onSubmit={(event) => {
-          event.preventDefault();
-          if (!validSabotage(text)) return;
-          send({ type: "item", item: "Sabotage", text, deadline: turn.deadline });
-          setEditing(false);
-          setText("");
-        }}>
-          <Input aria-label="Sabotage" placeholder="Zusatz zum gegnerischen Prompt (max. 10 Wörter)"
-            value={text} onChange={(event) => setText(event.target.value)} maxLength={200} />
-          <Button size="sm" disabled={!validSabotage(text) || !!itemBlocked(round, player.side, "Sabotage", submitted, now)}>
-            Anhängen
-          </Button>
-        </form>
-      )}
+    <div role="list" aria-label={`Items ${player.name}`} className="flex gap-1.5">
+      {Array.from({ length: slots }, (_, index) => {
+        const item = player.inventory[index];
+        if (!item) return <ItemSlot key={`empty-${index}`} role="listitem" className="size-10" disabled />;
+        const { icon: Icon, rarity, description } = details[item];
+        const blocked = usable ? itemBlocked(round, player.side, item, submitted, now) : undefined;
+        return (
+          <ItemSlot key={`${item}-${index}`} role="listitem" className="size-10" label={item} rarity={rarity}
+            disabled={!usable || turn.revealed || !!blocked}
+            tooltip={<ItemTooltip name={item} rarity={rarity} description={blocked ?? description} />}
+            onClick={() => {
+              if (item === "Sabotage") onSabotage();
+              else send({ type: "item", item, deadline: turn.deadline });
+            }}>
+            <Icon />
+          </ItemSlot>
+        );
+      })}
     </div>
+  );
+}
+
+/** Extra words for Sabotage, shown under the player card while it is being used. */
+export function SabotageForm({ player, round, submitted, now, send, onDone }: {
+  player: Player;
+  round: Round;
+  submitted: Snapshot["room"]["submitted"];
+  now: number;
+  send: (command: Command) => void;
+  onDone: () => void;
+}) {
+  const turn = round.turns.at(-1)!;
+  const [text, setText] = useState("");
+  return (
+    <form className="flex items-center gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      if (!validSabotage(text)) return;
+      send({ type: "item", item: "Sabotage", text, deadline: turn.deadline });
+      onDone();
+    }}>
+      <Input aria-label="Sabotage" placeholder="Zusatz zum gegnerischen Prompt (max. 10 Wörter)"
+        value={text} onChange={(event) => setText(event.target.value)} maxLength={200} />
+      <Button size="sm" disabled={!validSabotage(text) || !!itemBlocked(round, player.side, "Sabotage", submitted, now)}>
+        Anhängen
+      </Button>
+    </form>
   );
 }

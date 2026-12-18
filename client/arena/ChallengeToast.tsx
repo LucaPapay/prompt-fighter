@@ -33,13 +33,13 @@ export function ChallengeToast({ wheel, turn, player }: {
   const name = (side: Side) => player(side)?.name ?? side;
   const title = turn.reward ? `${name(turn.reward.side)} gewinnt ${turn.reward.item}`
     : result ? "Niemand gewinnt das Item"
-    : mine ? `Mine für ${name(wheel.target!)} · ${wheel.rule}` : `Challenge · ${wheel.rule}`;
+    : mine ? `${wheel.rule} für ${name(wheel.target!)}` : wheel.rule;
   const description = `${rules[wheel.rule]}${mine || result ? "" : " Gewinn: ein Item."}`;
   const icon = result ? <Trophy className="size-5" /> : mine ? <Bomb className="size-5" /> : <Flag className="size-5" />;
 
   return (
     <>
-      <AchievementToast open={open} title={title} description={description} icon={icon}
+      <AchievementToast open={open} eyebrow={result ? "Bonus" : mine ? "Mine" : "Challenge"} title={title} description={description} icon={icon}
         duration={autoClose ? resultMs : 0}
         onDismiss={() => { setOpen(false); setAutoClose(false); }}
         className="top-4 right-auto bottom-auto left-1/2 -translate-x-1/2" />

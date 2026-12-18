@@ -9,8 +9,10 @@ import { Message, MessageContent, MessageResponse } from "@/components/ai-elemen
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
-import { Inventory } from "./Inventory";
-import { Trophy } from "lucide-react";
+import { Inventory, SabotageForm } from "./Inventory";
+import { useState } from "react";
+import { Check, Timer, Trophy } from "lucide-react";
+import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { CurrencyCounter } from "@/components/currency-counter";
 import { PlayerCard } from "@/components/player-card";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +46,7 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, roomSubmitted, now, send }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, roomSubmitted, now, send, timer }: {
   side: Side;
   wins: number;
   me: Snapshot["side"];
@@ -59,7 +61,10 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   roomSubmitted: Snapshot["room"]["submitted"];
   now: number;
   send: (command: Command) => void;
+  /** Seconds left and total for this side while the turn is open. */
+  timer?: { remaining: number; duration: number };
 }) {
+  const [sabotage, setSabotage] = useState(false);
   const building = isBuilding(turn, side);
   const draft = currentDraft(turn, drafts, side);
   const testing = turn.number === 3 && turn.revealed && !building;
@@ -69,9 +74,10 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
-    <section aria-label={`Spieler ${side}`} className={testing
-      ? "grid min-h-0 grid-rows-[auto_minmax(0,1fr)_minmax(0,0.35fr)] gap-3"
-      : "grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3"}>
+    <section aria-label={`Spieler ${side}`} className={`grid min-h-0 gap-3 ${testing
+      ? "grid-rows-[auto_minmax(0,1fr)_minmax(0,0.35fr)]"
+      : sabotage && side === me && !turn.revealed
+        ? "grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)]" : "grid-rows-[auto_minmax(0,1fr)_minmax(0,0.6fr)]"}`}>
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
         <div className="flex max-w-2/3 flex-wrap justify-end gap-1">
@@ -79,10 +85,22 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           {items.filter((item) => affected(turn, side, item)).map((item) => (
             <Badge key={item} variant="secondary">{item === "Power-up" ? "Power-up vorgemerkt" : item}</Badge>
           ))}
-          <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
         </div>
+        {timer && (
+          <CooldownIndicator className="size-10 rounded-full" label={`Restzeit ${player?.name ?? side}`}
+            remaining={submitted ? 0 : timer.remaining} duration={timer.duration}
+            showValue={false} sweep="elapsed" sweepClassName="bg-primary">
+            {submitted ? <Check /> : <Timer />}
+          </CooldownIndicator>
+        )}
+        {player && !testing && <Inventory player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send}
+          onSabotage={() => setSabotage(!sabotage)} />}
+        <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
       </PlayerCard>
-      {player && !testing && <Inventory key={turn.deadline} player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send} />}
+      {player && sabotage && side === me && !turn.revealed && (
+        <SabotageForm key={turn.deadline} player={player} round={round} submitted={roomSubmitted} now={now} send={send}
+          onDone={() => setSabotage(false)} />
+      )}
 
       <WebPreview data-crit-surface>
         <WebPreviewBody srcDoc={preview ?? ""} title={`Vorschau ${side}`} referrerPolicy="no-referrer" />

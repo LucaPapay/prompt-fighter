@@ -92,19 +92,6 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
           <CardDescription>{state.task?.description}</CardDescription>
           <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
         </CardHeader>
-        {!turn.revealed && (
-          <CardContent className="grid grid-cols-2 gap-4">
-            {sides.map((side) => {
-              const ms = remaining(side);
-              const base = turn.entries[side].mineDeadline ?? turn.deadline;
-              const total = state.turnMs + Math.max(base, deadlineFor(turn, side)) - turn.deadline;
-              return (
-                <StatBar key={side} label={`${player(side)?.name ?? side}${room.submitted[side] ? " · Abgegeben" : ""}`}
-                  value={room.submitted[side] ? 0 : Math.ceil(ms / 1000)} max={Math.ceil(total / 1000)} unit="s" locale="de-DE" icon={<Timer />} />
-              );
-            })}
-          </CardContent>
-        )}
       </Card>
 
       {wheel && !spinning && !finished && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} />}
@@ -118,6 +105,10 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
             <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
               preview={previewDocument(round, turn, drafts, side)}
               roomSubmitted={room.submitted} now={serverNow} send={send}
+              timer={turn.revealed ? undefined : {
+                remaining: remaining(side) / 1000,
+                duration: (state.turnMs + Math.max(turn.entries[side].mineDeadline ?? turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
+              }}
               spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
                 ? turn.entries[side].prompt ?? spyText : undefined}
               expired={remaining(side) === 0} submitted={room.submitted[side]} />
@@ -134,8 +125,9 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
             <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
           </div>
           {state.nextRoundAt !== undefined && (
-            <CooldownIndicator label="Nächste Runde" remaining={Math.max(0, Math.ceil((state.nextRoundAt - serverNow) / 1000))}
-              duration={nextRoundSeconds}>
+            <CooldownIndicator className="size-10 rounded-full" label="Nächste Runde"
+              remaining={Math.max(0, (state.nextRoundAt - serverNow) / 1000)} duration={nextRoundSeconds}
+              showValue={false} sweep="elapsed" sweepClassName="bg-primary">
               <Timer />
             </CooldownIndicator>
           )}
