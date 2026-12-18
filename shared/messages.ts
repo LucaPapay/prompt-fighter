@@ -3,6 +3,8 @@ import type { GameSummary, ReplayTurn } from "./replay.ts";
 
 export type LobbyRoom = { code: string; host: string; guest?: string };
 
+export type Typing = { type: "typing"; deadline: number; length: number };
+
 export type Command =
   | { type: "resume"; code: string; token: string }
   | { type: "history"; gameId?: number }
@@ -12,6 +14,7 @@ export type Command =
   | { type: "leave" }
   | { type: "ready" }
   | { type: "item"; item: Item; deadline: number; text?: string }
+  | Typing
   | { type: "typing"; deadline: number; text: string }
   | { type: "prompt"; text: string; deadline: number };
 
@@ -44,6 +47,7 @@ export type ServerMessage =
   | { type: "replay"; gameId: number; turns: ReplayTurn[] }
   | { type: "history-error"; message: string }
   | Draft
+  | Typing
   | { type: "spy"; deadline: number; text: string }
   | Snapshot
   | { type: "rooms"; rooms: LobbyRoom[] }

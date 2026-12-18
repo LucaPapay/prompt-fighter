@@ -297,6 +297,64 @@ test("time pressure resets even a shorter clock and a missed player cannot submi
   assert.equal(turn.entries.B.agentReply, undefined);
 });
 
+test("only the opponent sees live length changes, including replacements and clearing a draft", (t) => {
+  const { duel, current, messages, submit, history } = play(t);
+  const viewers: ServerMessage[] = [];
+  duel.watch((message) => viewers.push(message));
+  const deadline = current().deadline;
+  const edit = (length: number) => duel.handle("A", { type: "typing", deadline, length });
+  edit(4);
+  edit(12);
+  edit(12);
+  edit(3);
+  edit(0);
+  assert.deepEqual(messages.filter((m) => m.type === "typing").map((m) => m.length), [4, 12, 12, 3, 0]);
+  assert.equal(history()[0].prompt, null);
+  submit("A", "  Versteckt  ");
+  edit(17);
+  const updates = messages.filter((m) => m.type === "typing");
+  assert.equal(updates.at(-1)?.length, 9);
+  assert.doesNotMatch(JSON.stringify(messages), /Versteckt/);
+  assert.ok(!viewers.some((message) => message.type === "typing"));
+});
+
+test("reconnecting restores the current draft length but cannot carry it into the next turn", async (t) => {
+  const { duel, current, messages, submit, advance } = play(t);
+  duel.issueSeat("B");
+  const ticket = messages.find((m) => m.type === "seat")!;
+  const deadline = current().deadline;
+  duel.disconnect("B", duel.seats.get("B")!);
+  duel.handle("A", { type: "typing", length: 5, deadline });
+  const resumed: ServerMessage[] = [];
+  duel.resume(ticket.token, (message) => resumed.push(message));
+  const update = resumed.find((m) => m.type === "typing");
+  assert.equal(update?.length, 5);
+  submit("A", "Blue");
+  submit("B", "Red");
+  await advance(0);
+  await advance(wheelMs);
+  const next: ServerMessage[] = [];
+  duel.resume(ticket.token, (message) => next.push(message));
+  duel.handle("A", { type: "typing", length: 8, deadline });
+  assert.equal(current().number, 2);
+  assert.ok(!next.some((message) => message.type === "typing"));
+});
+
+test("the character mine and the personal deadline also limit typing updates", async (t) => {
+  const { duel, current, messages, advance, use } = await secondTurn(t, (opensAt) => ({ rule: "Zeichenmine", target: "A", opensAt }));
+  await advance(wheelMs);
+  const edit = (length: number) => duel.handle("A", { type: "typing", length, deadline: current().deadline });
+  duel.room.players[1]!.inventory.push("Zeitdruck");
+  use("B", "Zeitdruck");
+  edit(-1);
+  edit(2.5);
+  edit(101);
+  edit(100);
+  await advance(20_000);
+  edit(50);
+  assert.deepEqual(messages.filter((m) => m.type === "typing").map((m) => m.length), [100]);
+});
+
 test("spy drafts reach only the spy, never spectators or storage, and expire after reveal", async (t) => {
   const { duel, current, messages, use, submit, advance, history } = play(t);
   const viewers: ServerMessage[] = [];

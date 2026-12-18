@@ -32,12 +32,13 @@ function useNow() {
   return now;
 }
 
-export function Arena({ state, game, player, drafts, spyText, live, offset, send }: {
+export function Arena({ state, game, player, drafts, spyText, opponentMask, live, offset, send }: {
   state: Snapshot;
   game: Game;
   player: (side: Side) => Player | undefined;
   drafts: Partial<Record<Side, Draft>>;
   spyText: string;
+  opponentMask: string;
   live: boolean;
   offset: number;
   send: (command: Command) => void;
@@ -48,26 +49,28 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
   const turn = round?.turns.at(-1);
   const mine = viewing ? undefined : turn?.entries[me];
   const now = useNow();
-  const [prompt, setPrompt] = useState("");
+  const [input, setInput] = useState<{ deadline: number; text: string }>();
   const [showChats, setShowChats] = useState(false);
   useEffect(() => setShowChats(false), [game.status]);
 
-  // Each new turn starts with an empty prompt box.
-  useEffect(() => setPrompt(""), [turn?.deadline]);
-
-  const monitored = turn && !viewing && !turn.revealed && !mine?.prompt && affected(turn, me, "Spion");
-  const deadline = turn?.deadline;
+  // An old draft must never be sent when Spion activates on a different turn.
+  const draft = input?.deadline === turn?.deadline ? input : undefined;
+  const prompt = mine?.prompt ? "" : draft?.text ?? "";
+  const serverNow = Math.max(state.now, now + offset);
+  const wheel = turn?.wheel;
+  const spinning = wheel && serverNow < wheel.opensAt;
+  const locked = !turn || viewing || !!mine?.prompt || turn.revealed || spinning || serverNow >= deadlineFor(turn, me);
+  const deadline = locked ? undefined : turn.deadline;
+  const monitored = turn && !viewing && affected(turn, me, "Spion");
   useEffect(() => {
-    if (monitored && deadline !== undefined) send({ type: "typing", text: prompt, deadline });
-  }, [monitored, deadline, prompt, send]);
+    if (deadline === undefined) return;
+    if (monitored) send({ type: "typing", text: prompt, deadline });
+    else send({ type: "typing", length: prompt.length, deadline });
+  }, [deadline, monitored, prompt, send]);
 
   if (!round || !turn) return null;
 
-  const serverNow = Math.max(state.now, now + offset);
-  const wheel = turn.wheel;
-  const spinning = wheel && serverNow < wheel.opensAt;
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
-  const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
   const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
   const ready = !viewing && player(me)?.ready;
   const verdict = round.verdict;
@@ -78,7 +81,6 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
     text = text.trim();
     if (!turn || locked || !text) return;
     send({ type: "prompt", text, deadline: turn.deadline });
-    setPrompt("");
   }
 
   return (
@@ -109,6 +111,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
                 remaining: remaining(side) / 1000,
                 duration: (state.turnMs + Math.max(turn.entries[side].mineDeadline ?? turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
               }}
+              maskedText={!viewing && side !== me && !turn.revealed ? opponentMask : undefined}
               spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
                 ? turn.entries[side].prompt ?? spyText : undefined}
               expired={remaining(side) === 0} submitted={room.submitted[side]} />
@@ -155,7 +158,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={promptLimit(wheel, me)}
-              value={prompt} onChange={(e) => setPrompt(e.target.value)}
+              value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
               placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
           <PromptInputFooter>
