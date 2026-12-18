@@ -1,5 +1,6 @@
-import { WebSocketServer } from "ws";
+import { createServer } from "node:http";
+import { attachGameServer } from "./socket.ts";
 
-const server = new WebSocketServer({ host: "127.0.0.1", port: 3001 });
-
-server.on("listening", () => console.log("Listening on ws://127.0.0.1:3001"));
+const server = createServer((_, res) => res.writeHead(404).end());
+attachGameServer(server);
+server.listen(3001, "127.0.0.1", () => console.log("Listening on ws://127.0.0.1:3001/ws"));

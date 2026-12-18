@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { createGame, recordBuild, revealPrompts, startNextTurn, submitPrompt } from "../rounds/game.ts";
+import { tasksById } from "../rounds/tasks.ts";
+import { judge } from "../jury/judge.ts";
+import { build } from "./openai.ts";
+
+const task = tasksById.get("elevator")!;
+const signal = new AbortController().signal;
+
+const finish = {
+  finishReason: { unified: "stop", raw: "stop" },
+  usage: {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 10, text: 10, reasoning: 0 },
+  },
+} as const;
+
+function streamingModel() {
+  return new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          { type: "text-start", id: "1" },
+          { type: "text-delta", id: "1", delta: '{"reply":"Added","body":"<button>Go</button>",' },
+          { type: "text-delta", id: "1", delta: '"css":"button{color:red}","javascript":"startLift()"}' },
+          { type: "text-end", id: "1" },
+          { type: "finish", ...finish },
+        ],
+      }),
+    }),
+  });
+}
+
+test("a follow-up prompt uses the player's previous build without leaking the opponent's chat", async () => {
+  const round = createGame(task.id, 0).rounds[0];
+  const first = round.turns[0];
+  submitPrompt(first, "A", "Create lift", 1);
+  submitPrompt(first, "B", "Secret design", 1);
+  revealPrompts(first, 60_000);
+  recordBuild(first, "A", "Ready", "<p>My lift</p>");
+  recordBuild(first, "B", "Done", "<p>Opponent</p>");
+  startNextTurn(round, 65_000);
+  submitPrompt(round.turns[1], "A", "Add controls", 70_000);
+  revealPrompts(round.turns[1], 125_000);
+
+  const model = streamingModel();
+  const result = await build(model, task, round, "A", signal, () => {});
+  assert.match(result.html, /<button>Go<\/button>/);
+  const request = JSON.stringify(model.doStreamCalls[0].prompt);
+  assert.match(request, /My lift/);
+  assert.match(request, /Add controls/);
+  assert.doesNotMatch(request, /Secret design|Opponent/);
+});
+
+test("live drafts show markup while scripts wait for a finished build", async () => {
+  const round = createGame(task.id, 0).rounds[0];
+  submitPrompt(round.turns[0], "A", "Create controls", 1);
+  revealPrompts(round.turns[0], 60_000);
+  const drafts: string[] = [];
+  const result = await build(streamingModel(), task, round, "A", signal, (_, html) => {
+    if (html) drafts.push(html);
+  });
+  assert.match(drafts.join(""), /<button>Go<\/button>/);
+  assert.doesNotMatch(drafts.join(""), /startLift/);
+  assert.match(result.html, /startLift/);
+});
+
+test("the jury's anonymous selection awards the win to the corresponding seat", async () => {
+  const model = new MockLanguageModelV4({
+    doGenerate: {
+      content: [{ type: "text", text: JSON.stringify({ winner: "first", reason: "Einfache Bedienung." }) }],
+      warnings: [],
+      ...finish,
+    },
+  });
+  const a = "<main>Keypad</main>";
+  const b = "<main>Buttons</main>";
+  const verdict = await judge(model, task, a, b, signal);
+  const request = JSON.stringify(model.doGenerateCalls[0].prompt);
+  assert.match(request, /Keypad/);
+  assert.match(request, /Buttons/);
+  assert.equal(verdict.winnerSide, request.indexOf(a) < request.indexOf(b) ? "A" : "B");
+});
