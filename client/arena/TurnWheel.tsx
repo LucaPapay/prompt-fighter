@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Bomb, Gift, Triangle } from "lucide-react";
 import { isMine, resultMs, rules, sectors, spinMs, type Wheel } from "../../shared/wheel";
+import { MatchBanner } from "@/components/match-banner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -62,9 +63,8 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
           <div className="grid min-h-16 justify-items-center gap-2 text-center" role="status">
             {settled ? (
               <>
-                <Badge variant={wheel.target ? "destructive" : "default"}>
-                  {wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · {wheel.rule}
-                </Badge>
+                <MatchBanner open title={wheel.rule} tone={wheel.target ? "defeat" : "victory"}
+                  subtitle={wheel.target ? `Mine für ${wheel.target}` : "Challenge"} />
                 <CardDescription>{rules[wheel.rule]}</CardDescription>
               </>
             ) : (

@@ -11,6 +11,7 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Timer } from "lucide-react";
 import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { MatchBanner } from "@/components/match-banner";
+import { QuestTracker } from "@/components/quest-tracker";
 import { StatBar } from "@/components/stat-bar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -88,18 +89,17 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
           <CardDescription>{state.task?.description}</CardDescription>
           <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
           {wheel && (
-            <div className="flex flex-wrap items-center gap-2" role="status">
-              <Badge variant={wheel.target ? "destructive" : "default"}>
-                {wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · {wheel.rule}
-              </Badge>
-              <CardDescription>{rules[wheel.rule]}</CardDescription>
-              {!wheel.target && (
-                <Badge variant="outline">
-                  {!turn.revealed ? "Gewinn · Ein Item" : turn.reward
-                    ? `${turn.reward.side} gewinnt ${turn.reward.item}` : "Kein Item"}
-                </Badge>
-              )}
-            </div>
+            <QuestTracker role="status" className="w-full"
+              title={`${wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · ${wheel.rule}`}
+              objectives={[
+                { id: "rule", label: rules[wheel.rule] },
+                ...(wheel.target ? [] : [{
+                  id: "reward",
+                  label: !turn.revealed ? "Gewinn · Ein Item" : turn.reward
+                    ? `${turn.reward.side} gewinnt ${turn.reward.item}` : "Kein Item",
+                  done: !!turn.reward,
+                }]),
+              ]} />
           )}
         </CardHeader>
         {!turn.revealed && (
@@ -163,11 +163,13 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
           <PromptInputFooter>
             <PromptInputTools>
               <CardDescription>
-                {wheel?.rule === "Punktlandung" && <Badge variant="outline">{wordCount(prompt)} / 20 Wörter</Badge>}
+                {wheel?.rule === "Punktlandung" && (
+                  <StatBar className="w-48" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
+                )}
                 {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
                 {wheel?.rule === "Ohne E" && /[eE]/.test(prompt) && <Badge variant="destructive">E gefunden</Badge>}
                 {wheel?.rule === "Zeichenmine" && wheel.target === me && (
-                  <Badge variant="outline">{prompt.length}/{promptLimit(wheel, me)} Zeichen</Badge>
+                  <StatBar className="w-48" label="Zeichen" value={prompt.length} max={promptLimit(wheel, me)} tone="destructive" locale="de-DE" />
                 )}
                 {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
                   : room.opponentSubmitted && "Gegenseite hat abgegeben"}
