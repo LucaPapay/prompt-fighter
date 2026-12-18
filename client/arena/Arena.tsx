@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
@@ -24,6 +24,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 const sides: Side[] = ["A", "B"];
 /** Matches `intermissionMs` in server/rooms/duel.ts. */
 const nextRoundSeconds = 30;
+/** Auto-submit this long before the own deadline. */
+const autoSubmitLeadMs = 700;
 /** Matches `playtestMs` in server/rooms/duel.ts. */
 const playtestTotal = 30;
 
@@ -72,6 +74,23 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
     if (monitored) send({ type: "typing", text: prompt, deadline });
     else send({ type: "typing", length: prompt.length, deadline });
   }, [deadline, monitored, prompt, send]);
+
+  // When time runs out, send whatever is in the box. The server rejects late prompts,
+  // so fire a little early; background tabs can delay timers by up to a second.
+  const latest = useRef(prompt);
+  latest.current = prompt;
+  const turnDeadline = turn?.deadline;
+  const myDeadline = turn && !viewing && !mine?.prompt && !turn.revealed ? deadlineFor(turn, me) : undefined;
+  useEffect(() => {
+    if (myDeadline === undefined || turnDeadline === undefined) return;
+    const delay = myDeadline - autoSubmitLeadMs - (Date.now() + offset);
+    if (delay + autoSubmitLeadMs <= 0) return;
+    const timer = setTimeout(() => {
+      const text = latest.current.trim();
+      if (text) send({ type: "prompt", text, deadline: turnDeadline });
+    }, Math.max(0, delay));
+    return () => clearTimeout(timer);
+  }, [myDeadline, turnDeadline, offset, send]);
 
   if (!round || !turn) return null;
 
