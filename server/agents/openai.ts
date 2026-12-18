@@ -81,6 +81,7 @@ function instructions(retry: boolean, editing: boolean) {
     "Apply the latest request while preserving earlier requested behavior. Do not invent missing requirements.",
     "If the request has no actionable content, keep the page unchanged or return an empty <main></main> for a new page.",
     "Use real controls and state, no placeholders. Fit the main interaction in a roughly 600 by 400 pixel preview.",
+    "For simulations and animated scenes, start the action on load with a working initial setup, no start screen or click. Keep it running or loop it while controls stay usable.",
     "Give a one-sentence reply in formal German. Omit outer document, style and script tags.",
     ...(editing ? [
       "Edit only the last assistant message's body, css and javascript. Return the smallest necessary edits in order.",

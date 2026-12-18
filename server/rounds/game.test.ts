@@ -6,14 +6,17 @@ import {
   createGame, latestHtml, recordBuild, recordVerdict, revealPrompts,
   startNextRound, startNextTurn, submitPrompt,
 } from "./game.ts";
+import { tasksById } from "./tasks.ts";
+
+const [firstTask, secondTask, thirdTask] = tasksById.keys();
 
 test("the opponent sees only submission status until the shared deadline", () => {
   const room = createRoom("DUEL", "Ada");
   joinRoom(room, "Ben");
   room.players[0].ready = true;
-  assert.throws(() => startGame(room, "elevator", 0));
+  assert.throws(() => startGame(room, firstTask, 0));
   room.players[1]!.ready = true;
-  startGame(room, "elevator", 0);
+  startGame(room, firstTask, 0);
   const turn = room.game!.rounds[0].turns[0];
   assert.ok(submitPrompt(turn, "A", "Add a keypad", 12_000));
   assert.equal(submitPrompt(turn, "A", "Change it", 13_000), false);
@@ -27,7 +30,7 @@ test("the opponent sees only submission status until the shared deadline", () =>
 });
 
 test("a missed turn skips the agent while retaining the last successful build", () => {
-  const round = createGame("elevator", 0).rounds[0];
+  const round = createGame(firstTask, 0).rounds[0];
   const first = round.turns[0];
   submitPrompt(first, "A", "Show floor 1", 1);
   revealPrompts(first, 60_000);
@@ -59,27 +62,27 @@ function winRound(game: Game, side: Side) {
 }
 
 test("a sweep ends the game after two rounds even with repeated jury callbacks", () => {
-  const game = createGame("elevator");
+  const game = createGame(firstTask);
   const verdict = { winnerSide: "A", reason: "Working build" } as const;
   assert.throws(() => recordVerdict(game, 1, verdict));
   winRound(game, "A");
   recordVerdict(game, 1, verdict);
   assert.equal(game.scoreA, 1);
-  startNextRound(game, "marble-run");
+  startNextRound(game, secondTask);
   recordVerdict(game, 1, verdict);
   winRound(game, "A");
   assert.equal(game.scoreA, 2);
   assert.equal(game.status, "finished");
-  assert.throws(() => startNextRound(game, "pizza"));
+  assert.throws(() => startNextRound(game, thirdTask));
 });
 
 test("a split game needs a fresh third task and carries the score but no builds", () => {
-  const game = createGame("elevator");
+  const game = createGame(firstTask);
   winRound(game, "A");
-  startNextRound(game, "marble-run");
+  startNextRound(game, secondTask);
   winRound(game, "B");
-  assert.throws(() => startNextRound(game, "elevator"));
-  startNextRound(game, "pizza");
+  assert.throws(() => startNextRound(game, firstTask));
+  startNextRound(game, thirdTask);
   assert.equal(game.currentRoundNumber, 3);
   assert.equal(latestHtml(game.rounds[2], "B"), undefined);
   winRound(game, "B");

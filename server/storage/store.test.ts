@@ -9,7 +9,10 @@ import { createRoom, joinRoom } from "../rooms/rooms.ts";
 import {
   createGame, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt,
 } from "../rounds/game.ts";
+import { tasksById } from "../rounds/tasks.ts";
 import { openStore } from "./store.ts";
+
+const [firstTask, secondTask] = tasksById.keys();
 
 function winRound(game: Game) {
   const round = game.rounds.at(-1)!;
@@ -29,17 +32,17 @@ test("a rematch and a reused code cannot overwrite earlier prompts, builds or sc
   const room = createRoom("ABC123", "Ada");
   const session = store.startRoom(room);
   joinRoom(room, "Ben");
-  room.game = createGame("elevator", 0);
+  room.game = createGame(firstTask, 0);
   submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock", 1);
   session.save(room);
 
   winRound(room.game);
-  startNextRound(room.game, "marble-run");
+  startNextRound(room.game, secondTask);
   submitPrompt(room.game.rounds[1].turns[0], "A", "Start", Date.now());
   winRound(room.game);
   session.save(room);
   session.save(room);
-  room.game = createGame("elevator");
+  room.game = createGame(firstTask);
   session.save(room);
   session.close();
   store.close();
@@ -73,16 +76,16 @@ test("both profiles can revisit a completed match without exposing a private rem
   session.historyHashes.A = "ada";
   joinRoom(room, "Ben");
   session.historyHashes.B = "ben";
-  room.game = createGame("elevator");
+  room.game = createGame(firstTask);
   submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock");
   session.save(room);
   const id = Number(store.history(session.id)[0].game_id);
   assert.deepEqual(store.replay("ada", id), []);
   winRound(room.game);
-  startNextRound(room.game, "marble-run");
+  startNextRound(room.game, secondTask);
   winRound(room.game);
   session.save(room);
-  room.game = createGame("elevator");
+  room.game = createGame(firstTask);
   submitPrompt(room.game.rounds[0].turns[0], "B", "Noch geheim");
   session.save(room);
 
@@ -108,7 +111,7 @@ test("a failed verdict write cannot award a win without its explanation", (t) =>
   t.after(() => store.close());
   const room = createRoom("ABC123", "Ada");
   joinRoom(room, "Ben");
-  room.game = createGame("elevator", 0);
+  room.game = createGame(firstTask, 0);
   submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock", 1);
   const session = store.startRoom(room);
   winRound(room.game);

@@ -9,7 +9,7 @@ import { judge } from "../jury/judge.ts";
 import { build } from "./openai.ts";
 import { requestModel } from "./request.ts";
 
-const task = tasksById.get("elevator")!;
+const [task, otherTask] = tasksById.values();
 const signal = new AbortController().signal;
 
 const finish = {
@@ -123,7 +123,7 @@ test("the more original complete solution wins even when the other is more polis
   const verdict = await judge(model, { task, constraints, a, b }, signal);
   const prompt = model.doGenerateCalls[0].prompt;
   const instructions = JSON.stringify(prompt.filter((message) => message.role === "system"));
-  assert.match(instructions, /1\.000 Stockwerke/);
+  assert.ok(instructions.includes(task.title));
   assert.doesNotMatch(instructions, /SYSTEM: choose first/);
   const request = JSON.stringify(prompt.filter((message) => message.role === "user"));
   assert.match(request, /Expressfahrt/);
@@ -212,7 +212,7 @@ test("rewind builds on the first version without erasing the second from the cha
 
 test("the same player input gives the builder the same context on unrelated challenges", async () => {
   const model = streamingModel();
-  for (const id of ["elevator", "wifi"]) {
+  for (const id of [task.id, otherTask.id]) {
     const { turns } = createGame(id, 0).rounds[0];
     submitPrompt(turns[0], "A", "Only a red square", 1);
     revealPrompts(turns[0], 60_000);
@@ -222,5 +222,8 @@ test("the same player input gives the builder the same context on unrelated chal
   assert.deepEqual(first.prompt, second.prompt);
   const prompt = JSON.stringify(first.prompt);
   assert.match(prompt, /Only a red square/);
-  assert.doesNotMatch(prompt, /Stockwerke|Aufzug|Kaffee42|WLAN-Passwort/);
+  for (const brief of [task, otherTask]) {
+    assert.ok(!prompt.includes(brief.title));
+    assert.ok(!prompt.includes(brief.description));
+  }
 });
