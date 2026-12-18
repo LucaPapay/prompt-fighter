@@ -39,7 +39,7 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
             <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} placeholder="Sechs Zeichen" />
             <Button variant="outline" disabled={!canPlay || joinCode.length !== 6}>Raum beitreten</Button>
           </form>
-          {!live && <CardDescription>Die lokale Demo nutzt feste Beispiele und Schlüsselwörter. Freie Prompts erfordern einen OpenAI-Schlüssel am Server.</CardDescription>}
+          {!live && <CardDescription>Die lokale Demo nutzt einen Klickzähler und Schlüsselwörter. Freie Prompts erfordern einen OpenAI-Schlüssel am Server.</CardDescription>}
         </CardContent>
       </Card>
       <Card>

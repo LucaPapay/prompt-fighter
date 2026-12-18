@@ -70,7 +70,7 @@ test("a sweep ends the game after two rounds even with repeated jury callbacks",
   winRound(game, "A");
   assert.equal(game.scoreA, 2);
   assert.equal(game.status, "finished");
-  assert.throws(() => startNextRound(game, "luxury-toaster"));
+  assert.throws(() => startNextRound(game, "pizza"));
 });
 
 test("a split game needs a fresh third task and carries the score but no builds", () => {
@@ -79,7 +79,7 @@ test("a split game needs a fresh third task and carries the score but no builds"
   startNextRound(game, "marble-run");
   winRound(game, "B");
   assert.throws(() => startNextRound(game, "elevator"));
-  startNextRound(game, "luxury-toaster");
+  startNextRound(game, "pizza");
   assert.equal(game.currentRoundNumber, 3);
   assert.equal(latestHtml(game.rounds[2], "B"), undefined);
   winRound(game, "B");

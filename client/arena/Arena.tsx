@@ -136,7 +136,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={2000}
               value={prompt} onChange={(e) => setPrompt(e.target.value)}
-              placeholder={live ? "Was soll Ihr Agent erstellen oder verbessern?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+              placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
           <PromptInputFooter>
             <PromptInputTools>

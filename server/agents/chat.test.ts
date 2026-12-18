@@ -50,7 +50,7 @@ test("a follow-up prompt uses the player's previous build without leaking the op
   revealPrompts(round.turns[1], 125_000);
 
   const model = streamingModel();
-  const result = await build(model, task, round, "A", signal, () => {});
+  const result = await build(model, round.turns, "A", signal, () => {});
   assert.match(result.html, /<button>Go<\/button>/);
   const request = JSON.stringify(model.doStreamCalls[0].prompt);
   assert.match(request, /My lift/);
@@ -63,7 +63,7 @@ test("live drafts show markup while scripts wait for a finished build", async ()
   submitPrompt(round.turns[0], "A", "Create controls", 1);
   revealPrompts(round.turns[0], 60_000);
   const drafts: string[] = [];
-  const result = await build(streamingModel(), task, round, "A", signal, (_, html) => {
+  const result = await build(streamingModel(), round.turns, "A", signal, (_, html) => {
     if (html) drafts.push(html);
   });
   assert.match(drafts[0], /<button>Go<\/button>/);
@@ -146,10 +146,25 @@ test("rewind builds on the first version without erasing the second from the cha
   submitPrompt(last, "A", "Add buttons", 1);
   revealPrompts(last, 60_000);
   const model = streamingModel();
-  await build(model, task, round, "A", signal, () => {});
+  await build(model, round.turns, "A", signal, () => {});
   const request = JSON.stringify(model.doStreamCalls[0].prompt);
   assert.match(request, /<p>Original/);
   assert.match(request, /Add buttons/);
   assert.doesNotMatch(request, /Replacement/);
   assert.equal(round.turns[1].entries.A.html, "<p>Replacement</p>");
+});
+
+test("the same player input gives the builder the same context on unrelated challenges", async () => {
+  const model = streamingModel();
+  for (const id of ["elevator", "wifi"]) {
+    const { turns } = createGame(id, 0).rounds[0];
+    submitPrompt(turns[0], "A", "Only a red square", 1);
+    revealPrompts(turns[0], 60_000);
+    await build(model, turns, "A", signal, () => {});
+  }
+  const [first, second] = model.doStreamCalls;
+  assert.deepEqual(first.prompt, second.prompt);
+  const prompt = JSON.stringify(first.prompt);
+  assert.match(prompt, /Only a red square/);
+  assert.doesNotMatch(prompt, /Stockwerke|Aufzug|Kaffee42|WLAN-Passwort/);
 });

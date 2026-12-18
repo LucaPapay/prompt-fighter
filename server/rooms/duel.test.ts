@@ -7,6 +7,7 @@ import { deadlineFor } from "../../shared/items.ts";
 import type { Item, Side } from "../../shared/game.ts";
 import type { ServerMessage } from "../../shared/messages.ts";
 import { latestHtml } from "../rounds/game.ts";
+import { tasksById } from "../rounds/tasks.ts";
 import { openStore } from "../storage/store.ts";
 import { createDuel } from "./duel.ts";
 import { createRoom, joinRoom } from "./rooms.ts";
@@ -328,4 +329,23 @@ test("both ready skip the break and the original countdown cannot restart the ne
   assert.equal(current().entries.A.prompt, "Blue");
   assert.equal(game.currentRoundNumber, 2);
   assert.equal(current().revealed, false);
+});
+
+test("the room exhausts its challenge pool across rematches and refills without repeating a task mid-match", async (t) => {
+  const { duel, advance, submit } = play(t);
+  const played = new Set<string>();
+  for (let i = 0; i <= tasksById.size; i++) {
+    const game = duel.room.game!;
+    const task = game.rounds.at(-1)!.taskId;
+    if (i < tasksById.size) assert.ok(!played.has(task), "Repeated " + task);
+    else assert.ok(played.has(task));
+    played.add(task);
+    if (game.rounds.length > 1) assert.notEqual(task, game.rounds[0].taskId);
+    await advance(60_000);
+    await advance(60_000);
+    submit("A", "Blue");
+    await advance(60_000);
+    duel.handle("A", { type: "ready" });
+    duel.handle("B", { type: "ready" });
+  }
 });

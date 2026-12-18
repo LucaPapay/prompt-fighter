@@ -24,6 +24,7 @@ type DuelOptions = {
 
 export function createDuel(room: Room, host: Send, { model, judgeModel = model, powerModel = model, turnMs, storage }: DuelOptions) {
   const pool = model ? items : items.filter((item) => item !== "Power-up");
+  const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
   const viewers = new Set<Send>();
   const drafts = new Map<Side, Draft>();
@@ -118,7 +119,6 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
   async function finishTurn(turn: Turn, jobs: ReturnType<typeof revealPrompts>) {
     const game = room.game!;
     const round = game.rounds.at(-1)!;
-    const task = tasksById.get(round.taskId)!;
     // Start both agents on the same clock, including any retry. The jury is independent.
     const buildSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
     await Promise.all(jobs.map(async ({ side }) => {
@@ -131,7 +131,7 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
       let result;
       try {
         const agent = turn.entries[side].poweredUp ? powerModel : model;
-        result = await build(agent, task, round, side, buildSignal, update);
+        result = await build(agent, round.turns, side, buildSignal, update);
       } catch (error) {
         if (signal.aborted) return;
         console.warn("Build failed", side, error instanceof Error ? error.name : "Unknown error");
@@ -151,6 +151,7 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
       startNextTurn(round);
       scheduleTurn();
     } else {
+      const task = tasksById.get(round.taskId)!;
       const verdict = await judge(judgeModel, task, latestHtml(round, "A"), latestHtml(round, "B"), signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
         notifyAll({ type: "error", message });
@@ -179,9 +180,16 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
   function beginRound() {
     clearTimeout(timer);
     nextRoundAt = undefined;
+    const lastTask = room.game?.rounds.at(-1)?.taskId;
     if (room.game?.status === "finished") delete room.game;
-    const choices = [...tasksById.keys()].filter((id) => !room.game?.rounds.some((r) => r.taskId === id));
+    // Keep the draw across rematches. A refill can fall in the middle of a match.
+    if (!remainingTasks.size) {
+      for (const id of tasksById.keys()) remainingTasks.add(id);
+    }
+    const choices = [...remainingTasks].filter((id) =>
+      id !== lastTask && !room.game?.rounds.some((round) => round.taskId === id));
     const taskId = choices[randomInt(choices.length)];
+    remainingTasks.delete(taskId);
     if (room.game) startNextRound(room.game, taskId);
     else startGame(room, taskId);
     for (const player of room.players) if (player) player.ready = false;
