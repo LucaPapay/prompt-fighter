@@ -19,7 +19,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
   const model = openai?.(env.OPENAI_MODEL || "gpt-6-luna");
   const powerModel = openai?.(env.OPENAI_POWER_MODEL || "gpt-6.1-terra");
-  const judgeModel = openai?.(env.OPENAI_JUDGE_MODEL || "gpt-6.3-astra");
+  const judgeModel = openai?.(env.OPENAI_JUDGE_MODEL || "gpt-6.2-sol");
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
 
