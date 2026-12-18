@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import timers from "node:timers/promises";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
-import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
+import { maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
 import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { nextConstraint } from "../agents/game-master.ts";
@@ -33,6 +33,7 @@ type DuelOptions = {
 export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const { model, judgeModel = model, masterModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
   const pool = model ? items : items.filter((item) => item !== "Power-up");
+  const drawItem = () => pool[randomInt(pool.length)];
   const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
   const tickets = new Map<string, Side>();
@@ -140,12 +141,16 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function scheduleTurn() {
-    const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
-    turn.wheel = spin(Date.now() + spinMs + resultMs);
-    const start = turn.wheel.opensAt;
-    turn.deadline = start + turnMs;
-    if (turn.wheel.rule === "Zeitmine") {
-      turn.entries[turn.wheel.target].mineDeadline = start + turnMs / 2;
+    const turns = room.game!.rounds.at(-1)!.turns;
+    const turn = turns.at(-1)!;
+    const previous = turns.at(-2);
+    const now = Date.now();
+    if (previous) {
+      // The deadline also identifies messages. Even instant builds need a new turn ID.
+      turn.deadline = Math.max(now + turnMs, previous.deadline + 1);
+    } else {
+      turn.wheel = spin(now + spinMs + resultMs);
+      turn.deadline = turn.wheel.opensAt + turnMs;
     }
     for (const player of room.players) {
       if (!player) continue;
@@ -170,7 +175,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     const jobs = revealPrompts(turn, now);
     typing.clear();
     if (winner) {
-      const item = pool[randomInt(pool.length)];
+      const item = drawItem();
       turn.reward = { side: winner, item };
       room.players[winner === "A" ? 0 : 1]!.inventory.push(item);
     }
@@ -270,7 +275,10 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     const taskId = choices[randomInt(choices.length)];
     remainingTasks.delete(taskId);
     if (room.game) startNextRound(room.game, taskId);
-    else startGame(room, taskId);
+    else {
+      startGame(room, taskId);
+      for (const player of room.players) player?.inventory.push(drawItem());
+    }
     for (const player of room.players) if (player) player.ready = false;
     scheduleTurn();
   }
@@ -299,22 +307,21 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
 
     const now = Date.now();
     if (turn.wheel && now < turn.wheel.opensAt) return error("Das Rad dreht sich noch.");
-    const limit = promptLimit(turn.wheel, side);
     const other = opposite(side);
     if (command.type === "typing") {
       if (turn.entries[side].prompt || now >= deadlineFor(turn, side)) return;
       if (affected(turn, side, "Spion")) {
-        if ("text" in command && typeof command.text === "string" && command.text.length <= limit) {
+        if ("text" in command && typeof command.text === "string" && command.text.length <= maxPromptLength) {
           seats.get(other)!({ type: "spy", deadline: turn.deadline, text: command.text });
         }
-      } else if ("length" in command && Number.isInteger(command.length) && command.length >= 0 && command.length <= limit) {
+      } else if ("length" in command && Number.isInteger(command.length) && command.length >= 0 && command.length <= maxPromptLength) {
         shareLength(side, turn.deadline, command.length);
       }
       return;
     }
 
     if (command.type === "prompt") {
-      if (typeof command.text !== "string" || command.text.length > limit
+      if (typeof command.text !== "string" || command.text.length > maxPromptLength
         || !submitPrompt(turn, side, command.text.trim(), now)) {
         return error("Dieser Prompt konnte nicht abgegeben werden.");
       }

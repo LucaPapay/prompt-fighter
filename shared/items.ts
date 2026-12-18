@@ -10,7 +10,7 @@ export function target(use: ItemUse): Side {
 
 export function deadlineFor(turn: Turn, side: Side): number {
   return turn.uses.findLast((use) => use.deadline !== undefined && target(use) === side)?.deadline
-    ?? turn.entries[side].mineDeadline ?? turn.deadline;
+    ?? turn.deadline;
 }
 
 export function affected(turn: Turn, side: Side, item: Item) {

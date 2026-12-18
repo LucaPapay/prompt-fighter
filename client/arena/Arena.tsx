@@ -3,7 +3,7 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
-import { promptLimit, rules, wordCount } from "../../shared/wheel";
+import { eCount, maxPromptLength, wordCount } from "../../shared/wheel";
 import { ChallengeToast } from "./ChallengeToast";
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
@@ -112,7 +112,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4">
       {spinning && (
-        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} constraint={turn.constraint} now={serverNow} offset={offset} />
+        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
       )}
       <Card className={galleryTitles ? "hidden" : "flex-row items-start gap-3 py-4 pr-4"}>
         <CardHeader className="flex-1">
@@ -141,7 +141,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
               roomSubmitted={room.submitted} now={serverNow} send={send}
               timer={turn.revealed ? undefined : {
                 remaining: remaining(side) / 1000,
-                duration: (state.turnMs + Math.max(turn.entries[side].mineDeadline ?? turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
+                duration: (state.turnMs + Math.max(turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
               }}
               maskedText={!viewing && side !== me && !turn.revealed ? opponentMask : undefined}
               spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
@@ -188,7 +188,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       ) : !viewing && (
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
-            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={promptLimit(wheel, me)}
+            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
               value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
               placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
@@ -199,10 +199,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
                   <StatBar className="w-48" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
                 )}
                 {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
-                {wheel?.rule === "Ohne E" && /[eE]/.test(prompt) && <Badge variant="destructive">E gefunden</Badge>}
-                {wheel?.rule === "Zeichenmine" && wheel.target === me && (
-                  <StatBar className="w-48" label="Zeichen" value={prompt.length} max={promptLimit(wheel, me)} tone="destructive" locale="de-DE" />
-                )}
+                {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
                 {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
                   : room.opponentSubmitted && "Gegenseite hat abgegeben"}
               </CardDescription>

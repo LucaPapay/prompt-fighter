@@ -26,7 +26,7 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 
 While a player types, the opponent sees blurred placeholder text that grows, shrinks and changes with edits. The browser generates the placeholder from the character count alone. Removing the blur only reveals the placeholder. Spectators receive no typing updates. Spion still reveals the actual text for that turn.
 
-After turns one and two, a Game Master inspects both anonymous working builds, the task and the earlier request. It gives both players one new, cumulative requirement, voiced as a demanding customer. Neither the wheel nor the next timer starts until this is ready. A duplicate or failed request gets one retry, then the server picks a local alternative. In the offline demo, requests use the counter's built-in features.
+After turns one and two, a Game Master inspects both anonymous working builds, the task and the earlier request. It gives both players one new, cumulative requirement, voiced as a demanding customer. The next timer starts as soon as this is ready. A duplicate or failed request gets one retry, then the server picks a local alternative. In the offline demo, requests use the counter's built-in features.
 
 Each player can submit once. Except for Spion, prompts stay hidden until each player has submitted or reached their own deadline. It then runs the submitted requests in parallel. Players and the judge see the challenge. Builders receive only their own prompt history, previous working HTML and generic technical instructions. Players must describe what to build. A missed submission skips generation. Both agents share a 45-second clock and each gets up to 6,000 output tokens, including one possible retry. GPT-6 builds use low reasoning effort. A permanent error or an interrupted generation with unknown remaining budget ends that attempt. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. The first build streams markup and styles. For later live builds, the model edits the last working body, CSS and JavaScript with targeted replacements. The old preview stays playable until validation succeeds. Changed documents reload once in their sandbox, so runtime state may reset. Scripts run only in completed previews.
 
@@ -34,12 +34,11 @@ Once both agents finish turn three, players and spectators get at least 30 secon
 
 After the match, the final builds are playable side by side for each round. A 2–0 match shows four slots and a 2–1 match shows six. Expand a round for more space or switch back to the last round’s chats.
 
-## Turn wheel and items
+## Round wheel and items
 
-The whole room spins before every turn, including the first turn of every round. The server draws a challenge 90% of the time and a mine 10% of the time. Each rule within its group is equally likely. Each draw applies to that turn only. Its clock starts after the three-second spin and a 1.5-second result display.
+Both players receive one random item at the start of each match, including rematches. The wheel draws one shared challenge before the first turn of each round. The clock starts after the three-second spin and a 1.5-second result display. Turns two and three start without another spin.
 
-- **Challenge** — the shortest prompt, the closest to 20 words, the first valid submission or the only prompt without E/e wins, depending on the sector. The server compares original submissions before sabotage and awards one random item per win at reveal. Empty submissions and ties earn nothing. This does not affect the jury’s verdict.
-- **Mine** — one randomly selected player gets half the normal starting time or a 100-character prompt limit for this turn. Mines expire at the end of the turn and never award items.
+The four challenges are equally likely. The shortest prompt, the closest to 20 words, the first valid submission or the fewest E/e characters wins. The server compares original submissions before sabotage and awards one random item at reveal. The first valid submission breaks a tie. If both players miss the deadline, nobody gets an item. The challenge does not affect the jury’s verdict.
 
 Inventories are visible to everyone and carry over across rounds and rematches in the same room. Players can use several saved items during one prompt window. Both submissions still trigger immediate reveal.
 

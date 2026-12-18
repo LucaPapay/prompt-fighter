@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bomb, Flag, Trophy } from "lucide-react";
+import { Flag, Trophy } from "lucide-react";
 import type { Player, Side, Turn } from "../../shared/game";
-import { rules, wordCount, type Wheel } from "../../shared/wheel";
+import { eCount, rules, wordCount, type Wheel } from "../../shared/wheel";
 import { AchievementToast } from "@/components/achievement-toast";
 import { QuestTracker, type QuestObjective } from "@/components/quest-tracker";
 import { Button } from "@/components/ui/button";
@@ -24,9 +24,8 @@ export function ChallengeToast({ wheel, turn, player, me, prompt }: {
 }) {
   const [open, setOpen] = useState(true);
   const [autoClose, setAutoClose] = useState(false);
-  const mine = !!wheel.target;
   // Known once someone wins the item, or once the prompts are revealed without a winner.
-  const result = mine ? undefined : turn.reward ? `${turn.reward.side}:${turn.reward.item}` : turn.revealed ? "none" : undefined;
+  const result = turn.reward ? `${turn.reward.side}:${turn.reward.item}` : turn.revealed ? "none" : undefined;
 
   useEffect(() => {
     if (!result) return;
@@ -37,32 +36,33 @@ export function ChallengeToast({ wheel, turn, player, me, prompt }: {
   const name = (side: Side) => player(side)?.name ?? side;
   const title = turn.reward ? `${name(turn.reward.side)} gewinnt ${turn.reward.item}`
     : result ? "Niemand gewinnt das Item"
-    : mine ? `${wheel.rule} für ${name(wheel.target!)}` : wheel.rule;
+    : wheel.rule;
   const text = prompt.trim();
   // Live progress from the own draft where the rule has a checkable target.
-  const progress: Partial<QuestObjective> = !me || mine || result ? {}
+  const progress: Partial<QuestObjective> = !me || result ? {}
     : wheel.rule === "Punktlandung" ? { current: wordCount(text), target: 20 }
-    : wheel.rule === "Ohne E" ? { done: !!text && !/[eE]/.test(text) }
+    : wheel.rule === "Wenig E" ? { done: !!text && eCount(text) === 0 }
     : {};
-  const objectives: QuestObjective[] = mine ? [{ id: "rule", label: rules[wheel.rule] }] : [
+  const objectives: QuestObjective[] = [
     { id: "rule", label: rules[wheel.rule], ...progress, ...(result ? { done: turn.reward?.side === me } : {}) },
+    ...(wheel.rule !== "Blitzrunde" && !result ? [{ id: "tie", label: "Bei Gleichstand zählt die erste Abgabe." }] : []),
     { id: "item", label: turn.reward ? `${name(turn.reward.side)} gewinnt ${turn.reward.item}` : result ? "Kein Item vergeben" : "Gewinn: ein Item", done: !!turn.reward },
   ];
-  const icon = result ? <Trophy className="size-5" /> : mine ? <Bomb className="size-5" /> : <Flag className="size-5" />;
+  const icon = result ? <Trophy className="size-5" /> : <Flag className="size-5" />;
 
   return (
     <>
-      <AchievementToast open={open} eyebrow={result ? "Bonus" : mine ? "Mine" : "Challenge"} title={title} icon={icon}
+      <AchievementToast open={open} eyebrow={result ? "Bonus" : "Challenge"} title={title} icon={icon}
         duration={autoClose ? resultMs : 0}
         onDismiss={() => { setOpen(false); setAutoClose(false); }}
         className="top-4 right-auto bottom-auto left-1/2 -translate-x-1/2">
-        <QuestTracker title={mine ? "Mine" : "Ziele"} objectives={objectives}
+        <QuestTracker title="Ziele" objectives={objectives}
           className="mt-2 w-full border-0 bg-transparent p-0 shadow-none" />
       </AchievementToast>
       {!open && (
         <Button variant="outline" className="fixed top-1/3 right-0 z-40 h-auto py-3 [writing-mode:vertical-rl]"
           aria-label={`${title} anzeigen`} onClick={() => setOpen(true)}>
-          {mine ? <Bomb /> : <Flag />}{wheel.rule}
+          <Flag />{wheel.rule}
         </Button>
       )}
     </>

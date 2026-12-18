@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { Bomb, Gift } from "lucide-react";
-import { isMine, resultMs, rules, sectors, spinMs, type Wheel } from "../../shared/wheel";
+import { Gift } from "lucide-react";
+import { resultMs, rules, sectors, spinMs, type Wheel } from "../../shared/wheel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -11,11 +11,10 @@ const landLoop = 6;
 const strip = Array.from({ length: loops }, () => sectors).flat();
 
 /** Horizontal case-opening reel across the top. The arena stays visible below it. */
-export function TurnWheel({ wheel, round, turn, constraint, now, offset }: {
+export function TurnWheel({ wheel, round, turn, now, offset }: {
   wheel: Wheel;
   round: number;
   turn: number;
-  constraint?: string;
   now: number;
   offset: number;
 }) {
@@ -43,14 +42,13 @@ export function TurnWheel({ wheel, round, turn, constraint, now, offset }: {
       <div className="relative h-24 overflow-hidden">
         <div ref={reel} className="absolute top-0 left-1/2 flex h-full" style={{ transform: `translateX(${target}px)` }}>
           {strip.map((rule, index) => {
-            const Icon = isMine(rule) ? Bomb : Gift;
             const won = settled && index === landing;
             return (
               <div key={index} className="h-full shrink-0 px-1" style={{ width: tile }}>
                 <div data-crit-surface
                   className={cn("grid h-full place-content-center justify-items-center gap-1 border bg-muted text-sm",
                     won && "bg-primary text-primary-foreground")}>
-                  <Icon size={20} className={isMine(rule) && !won ? "text-destructive" : undefined} />
+                  <Gift size={20} />
                   {rule}
                 </div>
               </div>
@@ -63,12 +61,11 @@ export function TurnWheel({ wheel, round, turn, constraint, now, offset }: {
         <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
         {settled ? (
           <CardDescription>
-            <b>{wheel.rule}</b>{wheel.target ? ` · Mine für ${wheel.target}` : " · Challenge"} — {rules[wheel.rule]}
+            <b>{wheel.rule}</b> — {rules[wheel.rule]}
           </CardDescription>
         ) : (
-          <CardDescription>90 % Challenge · 10 % Mine. Die Regel gilt nur für Zug {turn}.</CardDescription>
+          <CardDescription>Wer die Challenge in Zug 1 gewinnt, erhält ein zufälliges Item.</CardDescription>
         )}
-        {constraint && <CardDescription><Badge>Neu vom Game Master</Badge> {constraint}</CardDescription>}
       </div>
     </Card>
   );

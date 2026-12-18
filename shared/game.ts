@@ -31,7 +31,6 @@ export interface Entry {
   side: Side;
   prompt?: string;
   poweredUp?: boolean;
-  mineDeadline?: number;
   agentReply?: string;
   html?: string;
 }

@@ -31,6 +31,7 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
         <CardHeader>
           <CardTitle>Lobby</CardTitle>
           <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Duell. Jede Runde hat drei Züge mit je {turnSeconds} Sekunden.</CardDescription>
+          <CardDescription>Beide erhalten ein zufälliges Startitem. Wer in Zug 1 die Challenge am Rad gewinnt, bekommt ein weiteres Item.</CardDescription>
           {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die originellste vollständige Umsetzung gewinnt.</CardDescription>}
         </CardHeader>
         <CardContent className="grid gap-4">
