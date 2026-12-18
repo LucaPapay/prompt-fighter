@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
+import timers from "node:timers/promises";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
 import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
@@ -13,6 +14,7 @@ import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
 const reconnectMs = 90_000;
+const playtestMs = 30_000;
 const intermissionMs = 30_000;
 
 export type Send = (message: ServerMessage) => void;
@@ -38,12 +40,16 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const controller = new AbortController();
   const { signal } = controller;
   let timer: NodeJS.Timeout;
+  let playtestUntil: number | undefined;
   let nextRoundAt: number | undefined;
 
   function snapshot(side: Snapshot["side"]): Snapshot {
     const current = room.game?.rounds.at(-1);
-    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs, nextRoundAt, offline: [...offline.keys()],
-      task: current && tasksById.get(current.taskId) };
+    return {
+      type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs, nextRoundAt, playtestUntil,
+      offline: [...offline.keys()], task: current && tasksById.get(current.taskId),
+      roundTitles: room.game?.status === "finished" ? room.game.rounds.map((r) => tasksById.get(r.taskId)!.title) : undefined,
+    };
   }
 
   function watch(send: Send) {
@@ -208,11 +214,23 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       scheduleTurn();
     } else {
       const task = tasksById.get(round.taskId)!;
-      const verdict = await judge(judgeModel, task, latestHtml(round, "A"), latestHtml(round, "B"), signal, (seconds) => {
+      const a = latestHtml(round, "A");
+      const b = latestHtml(round, "B");
+      // The jury runs during the playtest. Only the reveal waits for both to finish.
+      if (a || b) {
+        playtestUntil = Date.now() + playtestMs;
+        sendSnapshots();
+      }
+      const verdict = await judge(judgeModel, task, a, b, signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
         notifyAll({ type: "error", message });
       });
       if (signal.aborted) return;
+      if (playtestUntil !== undefined) {
+        const remaining = playtestUntil - Date.now();
+        if (remaining > 0) await timers.setTimeout(remaining, undefined, { signal });
+        playtestUntil = undefined;
+      }
       recordVerdict(game, round.number, verdict);
       if (game.status === "between-rounds") {
         nextRoundAt = Date.now() + intermissionMs;

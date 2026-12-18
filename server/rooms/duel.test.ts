@@ -78,6 +78,7 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
     await advance(wheelMs);
     submit(winner, "Blue");
     await advance(60_000);
+    await advance(30_000);
   }
   return { duel, game, round, submit, use, current, builder, powerModel, messages, advance, finishRound, history: () => store.history(storage.id) };
 }
@@ -118,6 +119,64 @@ test("broken generated scripts leave the last good page intact while the other p
   assert.equal(round.turns.at(-1)!.number, 3);
 });
 
+test("an empty round has nothing to play and goes straight to the verdict", async (t) => {
+  const { advance, game } = play(t);
+  await advance(60_000);
+  await advance(wheelMs + 60_000);
+  await advance(wheelMs + 60_000);
+  assert.equal(game.status, "between-rounds");
+  assert.equal(game.scoreA + game.scoreB, 1);
+});
+
+test("a fast jury stays hidden for 30 seconds after the final builds and all three pairs survive the match", async (t) => {
+  const jury = new MockLanguageModelV4({
+    doGenerate: async ({ prompt }) => {
+      const pair = JSON.stringify(prompt);
+      const winner = pair.indexOf("Blue") < pair.indexOf("Red") ? "first" : "second";
+      const result = { functionality: winner, usability: "first", design: "first", reason: "Blau gewinnt." };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
+    },
+  });
+  const { duel, game, advance, submit, messages } = play(t, jury, (opensAt) => ({ rule: "Blitzrunde", opensAt }));
+  for (const winner of ["A", "B", "A"] as const) {
+    await advance(60_000);
+    await advance(wheelMs + 60_000);
+    await advance(wheelMs);
+    submit("A", winner === "A" ? "Blue" : "Red");
+    submit("B", winner === "B" ? "Blue" : "Red");
+    await advance(0);
+    const until = Date.now() + 30_000;
+    const round = game.rounds.at(-1)!;
+    assert.equal(jury.doGenerateCalls.length, round.number);
+    duel.handle("A", { type: "ready" });
+    duel.handle("B", { type: "ready" });
+    await advance(29_999);
+    const viewer: ServerMessage[] = [];
+    const send = (message: ServerMessage) => viewer.push(message);
+    duel.watch(send);
+    duel.unwatch(send);
+    const state = viewer[0];
+    assert.ok(state.type === "state" && state.playtestUntil === until);
+    assert.equal(state.room.game?.rounds.at(-1)?.verdict, undefined);
+    assert.equal(state.nextRoundAt, undefined);
+    await advance(1);
+    assert.equal(round.verdict?.winnerSide, winner);
+    if (game.status !== "finished") {
+      duel.handle("A", { type: "ready" });
+      duel.handle("B", { type: "ready" });
+    }
+  }
+  const final = messages.at(-1);
+  assert.ok(final?.type === "state" && final.room.game?.status === "finished");
+  assert.equal(final.playtestUntil, undefined);
+  const rounds = final.room.game.rounds;
+  assert.deepEqual(final.roundTitles, rounds.map((r) => tasksById.get(r.taskId)?.title));
+  for (const [index, round] of rounds.entries()) {
+    assert.match(latestHtml(round, "A")!, index === 1 ? /Red/ : /Blue/);
+    assert.match(latestHtml(round, "B")!, index === 1 ? /Blue/ : /Red/);
+  }
+});
+
 test("a jury outage pauses the round with both builds and awards exactly one win on recovery", async (t) => {
   let available = false;
   const jury = new MockLanguageModelV4({
@@ -141,6 +200,9 @@ test("a jury outage pauses the round with both builds and awards exactly one win
   assert.match(latestHtml(round, "B")!, /Red/);
   assert.equal(messages.at(-1)?.type, "error");
   const pair = JSON.stringify(jury.doGenerateCalls[0].prompt);
+  await advance(15_000); // The jury is still offline at the first scheduled retry.
+  await advance(15_000); // The playtest ends before the jury recovers.
+  assert.equal(game.status, "playing");
   available = true;
   await advance(15_000);
   assert.equal(JSON.stringify(jury.doGenerateCalls.at(-1)!.prompt), pair);
@@ -299,6 +361,7 @@ test("every round opens immediately and spins separately before turns two and th
       await advance(60_000);
       assert.equal(turn.reward, undefined);
     }
+    await advance(30_000);
     duel.handle("A", { type: "ready" });
     duel.handle("B", { type: "ready" });
   }
@@ -320,11 +383,13 @@ test("only challenge winners get items and the prize survives a rematch", async 
   assert.ok(prize && prize.side === "A");
   assert.deepEqual(a.inventory, [prize.item]);
   await advance(wheelMs + 60_000);
-  await advance(30_000);
+  await advance(30_000); // Playtest
+  await advance(30_000); // Intermission
   submit("A", "Blue");
   await advance(60_000);
   await advance(wheelMs + 60_000);
   await advance(wheelMs + 60_000);
+  await advance(30_000);
   assert.equal(game.status, "finished");
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
@@ -388,6 +453,7 @@ test("power-up changes only the next build for its owner across a round boundary
   use("A", "Power-up");
   submit("A", "Red");
   await advance(60_000);
+  await advance(30_000);
   assert.equal(powerModel.doStreamCalls.length, 0);
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });

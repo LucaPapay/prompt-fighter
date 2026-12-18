@@ -6,6 +6,7 @@ import { affected, deadlineFor } from "../../shared/items";
 import { promptLimit, rules, wordCount } from "../../shared/wheel";
 import { ChallengeToast } from "./ChallengeToast";
 import { TurnWheel } from "./TurnWheel";
+import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -48,6 +49,8 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
   const mine = viewing ? undefined : turn?.entries[me];
   const now = useNow();
   const [prompt, setPrompt] = useState("");
+  const [showChats, setShowChats] = useState(false);
+  useEffect(() => setShowChats(false), [game.status]);
 
   // Each new turn starts with an empty prompt box.
   useEffect(() => setPrompt(""), [turn?.deadline]);
@@ -65,11 +68,11 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
   const spinning = wheel && serverNow < wheel.opensAt;
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
-  const judging = turn.number === 3 && Object.values(turn.entries)
-    .every((entry) => !entry.prompt || entry.html !== undefined);
+  const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
   const ready = !viewing && player(me)?.ready;
   const verdict = round.verdict;
   const finished = game.status === "finished";
+  const galleryTitles = finished && !showChats ? state.roundTitles : undefined;
 
   function submit(text: string) {
     text = text.trim();
@@ -83,7 +86,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
       {spinning && (
         <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
       )}
-      <Card className={spinning ? "hidden" : "gap-3 py-4"}>
+      <Card className={spinning || galleryTitles ? "hidden" : "gap-3 py-4"}>
         <CardHeader>
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
@@ -104,19 +107,23 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         )}
       </Card>
 
-      {/* Keep the preview frames mounted between turns. */}
-      {wheel && !spinning && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} />}
+      {wheel && !spinning && !finished && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} />}
 
-      <div className={spinning ? "hidden" : "grid min-h-0 flex-1 grid-cols-2 gap-4"}>
-        {sides.map((side) => (
-          <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
-            preview={previewDocument(round, turn, drafts, side)}
-            roomSubmitted={room.submitted} now={serverNow} send={send}
-            spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
-              ? turn.entries[side].prompt ?? spyText : undefined}
-            expired={remaining(side) === 0} submitted={room.submitted[side]} />
-        ))}
-      </div>
+      {/* Keep the preview frames mounted between turns. */}
+      {galleryTitles ? (
+        <MatchGallery rounds={game.rounds} titles={galleryTitles} players={room.players} />
+      ) : (
+        <div className={spinning ? "hidden" : "grid min-h-0 flex-1 grid-cols-2 gap-4"}>
+          {sides.map((side) => (
+            <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
+              preview={previewDocument(round, turn, drafts, side)}
+              roomSubmitted={room.submitted} now={serverNow} send={send}
+              spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
+                ? turn.entries[side].prompt ?? spyText : undefined}
+              expired={remaining(side) === 0} submitted={room.submitted[side]} />
+          ))}
+        </div>
+      )}
 
       {verdict ? (
         <div className="flex items-center gap-4">
@@ -132,15 +139,25 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
               <Timer />
             </CooldownIndicator>
           )}
+          {finished && (
+            <Button variant="outline" onClick={() => setShowChats(!showChats)}>
+              {showChats ? "Alle Runden" : "Chats der letzten Runde"}
+            </Button>
+          )}
           {!viewing && (
             <Button disabled={ready} onClick={() => send({ type: "ready" })}>
               {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Bereit"}
             </Button>
           )}
         </div>
+      ) : playtestSeconds > 0 ? (
+        <div className="flex items-center justify-center gap-3">
+          <Badge variant="secondary">{playtestSeconds} s</Badge>
+          <CardDescription>Zeit zum Ausprobieren. Das Juryurteil folgt nach der Testzeit.</CardDescription>
+        </div>
       ) : turn.revealed ? (
         <div role="status">
-          <Shimmer>{judging ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
+          <Shimmer>{state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
       ) : !viewing && !spinning && (
         <PromptInput onSubmit={({ text }) => submit(text)}>

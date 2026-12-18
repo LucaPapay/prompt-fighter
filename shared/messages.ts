@@ -24,7 +24,9 @@ export type Snapshot = {
   task?: Task;
   now: number;
   turnMs: number;
+  playtestUntil?: number;
   nextRoundAt?: number;
+  roundTitles?: string[];
   offline: Side[];
 };
 

@@ -5,7 +5,7 @@ import type { Round, Side, Turn } from "../../shared/game";
 /** True while a revealed prompt's agent has not finished its build. */
 export function isBuilding(turn: Turn | undefined, side: Side) {
   const entry = turn?.entries[side];
-  return !!(turn?.revealed && entry?.prompt && !entry.html);
+  return !!(turn?.revealed && entry?.prompt && entry.agentReply === undefined);
 }
 
 /** The streamed draft for the current turn, if the agent is still building. */

@@ -62,13 +62,16 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
 }) {
   const building = isBuilding(turn, side);
   const draft = currentDraft(turn, drafts, side);
+  const testing = turn.number === 3 && turn.revealed && !building;
   const status = round.verdict ? (round.verdict.winnerSide === side ? "Sieg" : "Niederlage")
-    : building ? "Agent arbeitet" : !turn.revealed && submitted ? "Abgegeben"
+    : building ? "Agent arbeitet" : testing ? (preview ? "Spielbereit" : "Keine Version") : !turn.revealed && submitted ? "Abgegeben"
     : turn.revealed ? "Wartet" : expired ? "Zeit abgelaufen" : "Schreibt";
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
-    <section aria-label={`Spieler ${side}`} className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3">
+    <section aria-label={`Spieler ${side}`} className={testing
+      ? "grid min-h-0 grid-rows-[auto_minmax(0,1fr)_minmax(0,0.35fr)] gap-3"
+      : "grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3"}>
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
         <div className="flex max-w-2/3 flex-wrap justify-end gap-1">
@@ -79,7 +82,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
         </div>
       </PlayerCard>
-      {player && <Inventory key={turn.deadline} player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send} />}
+      {player && !testing && <Inventory key={turn.deadline} player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send} />}
 
       <WebPreview data-crit-surface>
         <WebPreviewBody srcDoc={preview ?? ""} title={`Vorschau ${side}`} referrerPolicy="no-referrer" />

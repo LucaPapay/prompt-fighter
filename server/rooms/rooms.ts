@@ -1,7 +1,7 @@
 import type { Room, RoomCode } from "../../shared/game.ts";
 import type { Snapshot } from "../../shared/messages.ts";
 import { affected } from "../../shared/items.ts";
-import { createGame, latestHtml } from "../rounds/game.ts";
+import { createGame } from "../rounds/game.ts";
 
 export function createRoom(code: RoomCode, name: string): Room {
   return { code, players: [{ side: "A", name, ready: false, inventory: [] }] };
@@ -22,16 +22,7 @@ export function startGame(room: Room, taskId: string, now = Date.now()): void {
 /** Hide sabotage text and unspied prompts from other seats and viewers. Inventories are public. */
 export function roomForPlayer(room: Room, side: Snapshot["side"]) {
   const snapshot = structuredClone(room);
-  const round = snapshot.game?.rounds.at(-1);
-  const turn = round?.turns.at(-1);
-  // Clients use the presence of HTML to distinguish settled builds from drafts.
-  if (round && turn?.revealed) {
-    for (const entry of Object.values(turn.entries)) {
-      if (entry.agentReply && entry.html === undefined) {
-        entry.html = latestHtml(round, entry.side) ?? "<!doctype html><body></body>";
-      }
-    }
-  }
+  const turn = snapshot.game?.rounds.at(-1)?.turns.at(-1);
   const submitted = {
     A: turn?.entries.A.prompt !== undefined,
     B: turn?.entries.B.prompt !== undefined,
