@@ -40,8 +40,9 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, me, player, round, turn, drafts, preview, submitted }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted }: {
   side: Side;
+  wins: number;
   me: Snapshot["side"];
   player?: Player;
   round: Round;
@@ -61,7 +62,7 @@ export function SidePanel({ side, me, player, round, turn, drafts, preview, subm
     <section aria-label={`Spieler ${side}`} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3">
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
-        <Badge variant="outline">{preview ? (building ? "Live-Entwurf" : "Interaktive Vorschau") : "Noch keine Vorschau"}</Badge>
+        <Badge variant="outline">{wins} {wins === 1 ? "Sieg" : "Siege"}</Badge>
       </PlayerCard>
 
       <WebPreview>
@@ -82,7 +83,6 @@ export function SidePanel({ side, me, player, round, turn, drafts, preview, subm
               <div key={past.number} className="grid gap-2">
                 <Message from="user">
                   <MessageContent>
-                    <Badge variant="outline">Zug {past.number}</Badge>
                     <p className="whitespace-pre-wrap wrap-anywhere">{entry.prompt ?? "Keine Abgabe"}</p>
                   </MessageContent>
                 </Message>

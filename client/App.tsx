@@ -33,15 +33,9 @@ export function App() {
     <main className="flex h-dvh flex-col gap-4 p-4">
       <header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
-        <Badge variant="secondary">{!connected ? "Verbinden …" : live ? "Live · KI" : "Lokale Demo"}</Badge>
+        {!connected && <Badge variant="secondary">Verbinden …</Badge>}
         {state?.side === "viewer" && <Badge variant="outline">Zuschauermodus</Badge>}
-        {room && (
-          <>
-            <Badge variant="outline" className="ml-auto">Raum <span id="room-code">{room.code}</span></Badge>
-            <Button variant="outline" onClick={copyCode}>{copied ? "Kopiert" : "Code kopieren"}</Button>
-            <Button variant="ghost" onClick={() => send({ type: "leave" })}>Verlassen</Button>
-          </>
-        )}
+        {room && <Button variant="ghost" className="ml-auto" onClick={() => send({ type: "leave" })}>Verlassen</Button>}
       </header>
       <Separator />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -49,7 +43,7 @@ export function App() {
       {!state ? (
         <Lobby rooms={rooms} connected={connected} live={live} turnSeconds={turnSeconds} send={send} />
       ) : !state.room.game ? (
-        <WaitingRoom room={state.room} me={state.side} player={player} send={send} />
+        <WaitingRoom room={state.room} me={state.side} player={player} send={send} copied={copied} onCopy={copyCode} />
       ) : (
         <Arena state={state} game={state.room.game} player={player} drafts={drafts} live={live} offset={offset} send={send} />
       )}

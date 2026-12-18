@@ -5,12 +5,11 @@ import { previewDocument } from "../preview/preview";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { ActionProgress } from "@/components/action-progress";
 import { MatchBanner } from "@/components/match-banner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CardDescription } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 
 const sides: Side[] = ["A", "B"];
 
@@ -63,27 +62,20 @@ export function Arena({ state, game, player, drafts, live, offset, send }: {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="grid gap-2">
-          <Label id="task">{state.task?.title}</Label>
+      <Card className="gap-3 py-4">
+        <CardHeader>
+          <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
-        </div>
-        <div className="grid w-80 shrink-0 gap-2">
-          <div className="flex gap-2">
-            <Badge>Spielstand {game.scoreA} : {game.scoreB}</Badge>
-            <Badge variant="secondary">Runde {round.number} / 3</Badge>
-            <Badge variant="secondary">Zug {turn.number} / 3</Badge>
-          </div>
-          {!turn.revealed && (
-            <ActionProgress label="Verbleibende Zeit" value={ms} max={state.turnMs}
-              hint={<CardDescription>{Math.ceil(ms / 1000)} s</CardDescription>} />
-          )}
-        </div>
-      </div>
+          <CardAction><Badge variant="secondary">Zug {turn.number}/3</Badge></CardAction>
+        </CardHeader>
+        {!turn.revealed && (
+          <CardContent><Progress value={ms / state.turnMs * 100} aria-label="Verbleibende Zeit" /></CardContent>
+        )}
+      </Card>
 
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
         {sides.map((side) => (
-          <SidePanel key={side} side={side} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
+          <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
             preview={previewDocument(round, turn, drafts, side)}
             submitted={room.submitted[side]} />
         ))}
@@ -117,7 +109,7 @@ export function Arena({ state, game, player, drafts, live, offset, send }: {
           <PromptInputFooter>
             <PromptInputTools>
               <CardDescription>
-                {mine?.prompt ? "Abgegeben · " : ""}{room.opponentSubmitted ? "Gegenseite hat abgegeben" : "Verdeckt bis zur zweiten Abgabe oder zum Zeitablauf"}
+                {room.opponentSubmitted && "Gegenseite hat abgegeben"}
               </CardDescription>
             </PromptInputTools>
             <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
