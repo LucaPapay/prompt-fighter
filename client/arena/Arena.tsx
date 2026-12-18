@@ -3,7 +3,7 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
-import { eCount, maxPromptLength, rules, wordCount } from "../../shared/wheel";
+import { challengeScore, maxPromptLength, rules } from "../../shared/wheel";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
 import { playtestMs, turnBreakMs } from "../../shared/timing";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -16,11 +16,10 @@ import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { StatBar } from "@/components/stat-bar";
 import { ActionProgress } from "@/components/action-progress";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Megaphone, Target, Zap } from "lucide-react";
+import { Target, Zap } from "lucide-react";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 const sides: Side[] = ["A", "B"];
@@ -69,11 +68,10 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
 
   if (!round || !turn) return null;
   const showChallenge = !!wheel && !spinning && !turn.revealed;
+  const counter = showChallenge && !viewing && challengeScore(wheel.rule, mine?.prompt ?? prompt).label;
 
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
-  const planning = turn.number < 3 && turn.revealed && Object.values(turn.entries)
-    .every((entry) => !entry.prompt || entry.agentReply !== undefined);
   const ready = !viewing && player(me)?.ready;
   const verdict = round.verdict;
   const finished = game.status === "finished";
@@ -89,11 +87,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   const composer = !viewing && !round.verdict && playtestSeconds <= 0 && !turn.revealed ? (
     <div className="composer-pill grid gap-1">
       <div className="flex min-h-5 flex-wrap items-center gap-2 px-3 text-xs text-muted-foreground">
-        {wheel?.rule === "Punktlandung" && (
-          <StatBar className="w-40" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
-        )}
-        {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
-        {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
+        {counter && <Badge variant="outline">{counter}</Badge>}
         <span>{affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
           : room.opponentSubmitted && "Gegenseite hat abgegeben"}</span>
       </div>
@@ -117,7 +111,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           <DialogContent showCloseButton={false} className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{turn.number === 1 ? `Runde ${round.number} startet` : `Zug ${turn.number} startet`} · {state.task?.title}</DialogTitle>
-              <DialogDescription>{turn.constraint ?? state.task?.description}</DialogDescription>
+              <DialogDescription>{state.task?.description}</DialogDescription>
             </DialogHeader>
             <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
           </DialogContent>
@@ -143,38 +137,21 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
                 <DialogTitle>Runde {round.number} · {state.task?.title}</DialogTitle>
                 <DialogDescription>{state.task?.description}</DialogDescription>
               </DialogHeader>
-              {round.turns.map((past) => past.constraint && (
-                <CardDescription key={past.number}><Badge variant="outline">Zug {past.number}</Badge> {past.constraint}</CardDescription>
-              ))}
               {wheel && <CardDescription>{rules[wheel.rule]} Bei Gleichstand zählt die erste gültige Abgabe.</CardDescription>}
               <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
             </DialogContent>
           </Dialog>
           {menu}
           </div>
-          {(showChallenge || turn.constraint) && (
-            <div className="flex flex-wrap items-stretch gap-2 border-t px-4 py-2">
-              {showChallenge && (
-                <div className="flex items-center gap-3 rounded-lg border-2 border-warning bg-warning/10 px-3 py-1.5 text-sm">
-                  <Zap className="size-5 shrink-0" />
-                  <div>
-                    <p className="text-xs font-semibold uppercase">Challenge · {wheel.rule}</p>
-                    <p>{rules[wheel.rule]}</p>
-                  </div>
-                  {!viewing && wheel.rule === "Punktlandung" && (
-                    <StatBar className="w-32" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
-                  )}
+          {showChallenge && (
+            <div className="flex justify-center border-t px-4 py-2">
+              <div className="flex items-center gap-3 rounded-lg border-2 border-warning bg-warning/10 px-3 py-1.5 text-sm">
+                <Zap className="size-5 shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold uppercase">Challenge · {wheel.rule}</p>
+                  <p>{rules[wheel.rule]}</p>
                 </div>
-              )}
-              {turn.constraint && (
-                <div className="flex items-center gap-3 rounded-lg border-2 border-primary bg-primary/10 px-3 py-1.5 text-sm">
-                  <Megaphone className="size-5 shrink-0" />
-                  <div>
-                    <p className="text-xs font-semibold uppercase">Neu vom Game Master · Zug {turn.number}</p>
-                    <p>{turn.constraint}</p>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           )}
         </Card>
@@ -251,8 +228,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
         </div>
       ) : turn.revealed ? (
         <div role="status">
-          <Shimmer>{planning ? "Der Game Master prüft beide Versionen und ergänzt die Aufgabe …"
-            : state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
+          <Shimmer>{turn.number === 3 && state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
       ) : null}
     </section>

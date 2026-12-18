@@ -85,11 +85,9 @@ export function latestHtml(round: Round, side: Side): string | undefined {
   return round.turns.findLast((turn) => turn.entries[side].html !== undefined)?.entries[side].html;
 }
 
-/** Only public requirements and working documents may reach the Game Master. */
 export function roundBrief(round: Round) {
   return {
     task: tasksById.get(round.taskId)!,
-    constraints: round.turns.flatMap((turn) => turn.constraint ? [turn.constraint] : []),
     a: latestHtml(round, "A"),
     b: latestHtml(round, "B"),
   };
@@ -103,11 +101,11 @@ function isComplete(turn: Turn): boolean {
   );
 }
 
-export function startNextTurn(round: Round, now = Date.now(), constraint?: string): void {
+export function startNextTurn(round: Round, now = Date.now()): void {
   if (round.turns.length >= turnsPerRound || !isComplete(round.turns.at(-1)!)) {
     throw new Error("Cannot start another turn");
   }
-  round.turns.push({ ...newTurn(round.turns.length + 1, now), constraint });
+  round.turns.push(newTurn(round.turns.length + 1, now));
 }
 
 export function recordVerdict(game: Game, roundNumber: number, verdict: Verdict): boolean {

@@ -43,8 +43,8 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     ON CONFLICT (game_id, round_number) DO NOTHING
   `);
   const saveTurn = db.prepare(`
-    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed, item_uses, reward, wheel, extra_requirement)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed, item_uses, reward, wheel)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number, turn_number) DO UPDATE SET
       deadline = excluded.deadline, revealed = excluded.revealed, item_uses = excluded.item_uses, reward = excluded.reward
   `);
@@ -77,7 +77,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
       saveRound.run(id, round.number, task.id, task.title, task.description);
       for (const turn of round.turns) {
         saveTurn.run(id, round.number, turn.number, turn.deadline, Number(turn.revealed), JSON.stringify(turn.uses),
-          turn.reward ? JSON.stringify(turn.reward) : null, turn.wheel ? JSON.stringify(turn.wheel) : null, turn.constraint ?? null);
+          turn.reward ? JSON.stringify(turn.reward) : null, turn.wheel ? JSON.stringify(turn.wheel) : null);
         for (const entry of Object.values(turn.entries)) {
           saveEntry.run(id, round.number, turn.number, entry.side,
             entry.prompt ?? null, entry.agentReply ?? null, entry.html ?? null, Number(!!entry.poweredUp));

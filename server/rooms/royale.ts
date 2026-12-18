@@ -4,7 +4,6 @@ import type { Task } from "../../shared/game.ts";
 import type { Command, LobbyRoom } from "../../shared/messages.ts";
 import { maxPlayers, minPlayers, type RoyaleEntry, type RoyalePhase, type RoyaleState } from "../../shared/royale.ts";
 import { maxPromptLength } from "../../shared/wheel.ts";
-import { nextConstraint } from "../agents/game-master.ts";
 import { buildEntries } from "../agents/openai.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import type { Send } from "./duel.ts";
@@ -46,7 +45,6 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   let turn = 0;
   let task: Task | undefined;
   const used = new Set<string>();
-  let constraints: string[] = [];
   let order: Seat[] = [];
   let showing = 0;
   let candidates: number[] = [];
@@ -63,11 +61,11 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   function snapshot(me?: Seat): RoyaleState {
     const result = phase === "results" || phase === "finished";
     const voting = phase === "vote" || phase === "runoff";
-    const privateTurn = phase === "prompt" || phase === "building" || phase === "planning";
+    const privateTurn = phase === "prompt" || phase === "building";
     const visible = phase === "showcase" ? [showing] : voting ? candidates : result ? order.map((_, i) => i) : [];
     return {
       type: "royale", code, me: me?.id ?? "viewer", phase, now: Date.now(), deadline,
-      round, turn, task, constraints: [...constraints],
+      round, turn, task,
       players: players.map(({ id, name, wins, ready, offline, entries }) => {
         const entry = entries.at(-1);
         const submitted = !!entry?.prompt;
@@ -182,7 +180,6 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     used.add(task.id);
     round++;
     turn = 0;
-    constraints = [];
     order = [];
     showing = 0;
     candidates = [];
@@ -216,9 +213,9 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       const entry = player.entries.at(-1)!;
       if (!entry.prompt) return;
       try {
-        const result = await buildEntries(model, player.entries, turn, budget, (reply, html) => {
+        const result = await buildEntries(model, player.entries, turn, budget, (reply, html, progress) => {
           if (!players.includes(player) || signal.aborted) return;
-          player.draft = { reply, html };
+          player.draft = { reply, html, progress };
           player.send(snapshot(player));
         });
         entry.agentReply = result.reply;
@@ -230,13 +227,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       if (!signal.aborted) broadcast();
     }));
     if (signal.aborted) return;
-    if (turn < 3) {
-      transition("planning");
-      const constraint = await nextConstraint(model, { task: task!, constraints, builds: players.map(latest) }, signal);
-      if (signal.aborted) return;
-      constraints.push(constraint);
-      return beginTurn();
-    }
+    if (turn < 3) return beginTurn();
     order = players.filter(latest);
     for (let i = order.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);

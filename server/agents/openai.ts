@@ -47,7 +47,9 @@ const editSchema = z.object({
 type Page = z.infer<typeof documentSchema>;
 type Source = Omit<Page, "reply">;
 type Revision = z.infer<typeof editSchema>;
-type Update = (reply: string, html?: string) => void;
+type Edit = Revision["edits"][number];
+type DraftPart = Partial<Page> & { edits?: (Partial<Edit> | undefined)[] };
+type Update = (reply: string, html?: string, progress?: string) => void;
 
 function documentHtml({ body, css, javascript }: Partial<Page>) {
   return `<!doctype html><html lang="de"><meta charset="utf-8"><style>${css ?? ""}</style>
@@ -62,19 +64,25 @@ function readDocument(html: string): Source {
   return { css: match[1], body: match[2], javascript: match[3] ?? "" };
 }
 
-function applyEdits(base: Source, revision: Revision): Page {
+function applyEdits(base: Source, edits: Edit[]) {
   const next = { ...base };
-  for (const { section, find, replace } of revision.edits) {
+  for (const { section, find, replace } of edits) {
     const source = next[section];
     if (!find) {
       next[section] = source + replace;
       continue;
     }
     const start = source.indexOf(find);
-    if (start < 0 || start !== source.lastIndexOf(find)) throw new Error("Edit needs one exact match");
+    if (start < 0 || start !== source.lastIndexOf(find)) return undefined;
     next[section] = source.slice(0, start) + replace + source.slice(start + find.length);
   }
-  return documentSchema.parse({ reply: revision.reply, ...next });
+  return next;
+}
+
+function finishRevision(base: Source, revision: Revision) {
+  const page = applyEdits(base, revision.edits);
+  if (!page) throw new Error("Edit needs one exact match");
+  return documentSchema.parse({ reply: revision.reply, ...page });
 }
 
 function instructions(retry: boolean, editing: boolean) {
@@ -87,6 +95,7 @@ function instructions(retry: boolean, editing: boolean) {
     "Give a one-sentence reply in formal German. Omit outer document, style and script tags.",
     ...(editing ? [
       "Edit only the last assistant message's body, css and javascript. Return the smallest necessary edits in order.",
+      "Stream visible body and CSS changes before JavaScript where practical. Prefer several small, independent edits to one large replacement.",
       "Each find must match exactly once in its section after earlier edits. Copy literal whitespace and enough unique context.",
       "Use an empty find to append, an empty replace to delete a match, and an empty edits array for no change.",
       "Preserve unrelated code. Never regenerate the page or restate untouched sections.",
@@ -101,11 +110,37 @@ function instructions(retry: boolean, editing: boolean) {
   ].filter(Boolean).join("\n");
 }
 
-// Publish first markup and styling immediately. Coalesce bursts and send the
-// trailing revision even if the provider pauses before its next token.
-async function streamDrafts(parts: AsyncIterable<Partial<Page>>, signal: AbortSignal, update: Update, editing: boolean) {
-  let sent: Partial<Page> = {};
-  let pending: Partial<Page> = {};
+// Replay each partial edit list against the same immutable version. A streamed
+// replacement grows across chunks, so applying deltas to a prior draft duplicates it.
+function draftPage(part: DraftPart, base?: Source) {
+  if (!base) return part;
+  const edits: Edit[] = [];
+  for (const edit of part.edits ?? []) {
+    if (edit?.section === "javascript") continue;
+    const parsed = editSchema.shape.edits.element.safeParse(edit);
+    if (!parsed.success) break;
+    edits.push(parsed.data);
+  }
+  if (!edits.length) return;
+  const page = applyEdits(base, edits);
+  if (page && (page.body !== base.body || page.css !== base.css)) return page;
+}
+
+function draftProgress(part: DraftPart) {
+  const last = part.edits?.at(-1);
+  const section = last?.section ?? (part.javascript ? "javascript" : part.css ? "css" : part.body ? "body" : undefined);
+  // A partial JSON string can still be a prefix such as "java".
+  if (section !== "body" && section !== "css" && section !== "javascript") return;
+  const label = { body: "HTML", css: "CSS", javascript: "JavaScript" }[section];
+  const count = part.edits
+    ? part.edits.reduce((sum, edit) => sum + (edit?.replace?.length ?? 0), 0)
+    : (part.body?.length ?? 0) + (part.css?.length ?? 0) + (part.javascript?.length ?? 0);
+  return `${label} · ${count.toLocaleString("de")} Zeichen`;
+}
+
+async function streamDrafts(parts: AsyncIterable<DraftPart>, signal: AbortSignal, update: Update, base?: Source) {
+  let sent: { reply?: string; html?: string; progress?: string } = {};
+  let pending: DraftPart = {};
   let timer: NodeJS.Timeout | undefined;
   let nextSend = 0;
 
@@ -113,20 +148,25 @@ async function streamDrafts(parts: AsyncIterable<Partial<Page>>, signal: AbortSi
     clearTimeout(timer);
     timer = undefined;
     if (signal.aborted) return;
-    const { reply = "", body, css } = pending;
-    if (body === sent.body && css === sent.css && reply === sent.reply) return;
-    update(reply, body ? documentHtml({ body, css }) : undefined);
-    sent = { reply, body, css };
+    const reply = pending.reply ?? "";
+    const page = draftPage(pending, base);
+    // Never run unfinished code. Keep the last working frame for JS-only edits.
+    const html = page?.body ? documentHtml({ body: page.body, css: page.css }) : undefined;
+    const progress = draftProgress(pending);
+    if (html === sent.html && progress === sent.progress && reply === sent.reply) return;
+    update(reply, html, progress);
+    sent = { reply, html, progress };
     nextSend = Date.now() + 200;
   }
 
   try {
     for await (const part of parts) {
       signal.throwIfAborted();
-      // Keep the playable page mounted until the entire revision validates.
-      pending = editing ? { reply: part.reply } : part;
+      const firstMarkup = (part.body && !pending.body) || (part.css && !pending.css);
+      const firstEdit = !sent.html && part.edits?.at(-1)?.replace && !pending.edits?.at(-1)?.replace;
+      pending = part;
       const wait = nextSend - Date.now();
-      if (wait <= 0 || (part.body && !sent.body) || (part.css && !sent.css)) flush();
+      if (wait <= 0 || firstMarkup || firstEdit) flush();
       else if (!timer) timer = setTimeout(flush, wait);
     }
     if (timer) flush();
@@ -177,12 +217,12 @@ export async function buildEntries(model: LanguageModel | undefined, history: Bu
       onError: ({ error }) => { streamError = error; },
     });
 
-    await streamDrafts(result.partialOutputStream, attempt, update, !!base);
+    await streamDrafts(result.partialOutputStream, attempt, update, base);
     if (streamError) throw streamError;
     const usage = await result.totalUsage;
     remainingTokens = budget - (usage.outputTokens ?? budget);
     const response = await result.output;
-    const output = "edits" in response ? applyEdits(base!, response) : response;
+    const output = "edits" in response ? finishRevision(base!, response) : response;
     if (/<\/?(?:html|head|body|script|style)\b/i.test(output.body)
       || /<\/style\b/i.test(output.css) || /<\/script\b/i.test(output.javascript)) {
       throw new Error("Expected separate document fragments");

@@ -32,10 +32,6 @@ function setup(t: TestContext, size: number) {
         ],
       }) };
     },
-    doGenerate: async ({ prompt }) => {
-      const constraint = JSON.stringify(prompt.at(-1)).includes("Extra eins") ? "Extra zwei bitte." : "Extra eins bitte.";
-      return { content: [{ type: "text", text: JSON.stringify({ constraint, alreadyInAny: false }) }], warnings: [], ...finish };
-    },
   });
   const game = createRoyale("PARTY", { model, turnMs: 60_000, updateLobby() {} });
   t.after(() => game.close());
@@ -84,11 +80,11 @@ function setup(t: TestContext, size: number) {
     }
     assert.equal(host.state.phase, "vote");
   }
-  return { game, players, host, viewer, model, client, advance, playTurn, openBallot };
+  return { game, players, host, viewer, client, advance, playTurn, openBallot };
 }
 
-test("ten private three-turn builds receive two shared requests before an anonymous two-vote ballot", async (t) => {
-  const { players, host, viewer, model, advance, playTurn, openBallot } = setup(t, 10);
+test("ten builds stay private through all three turns before an anonymous two-vote ballot", async (t) => {
+  const { players, host, viewer, advance, playTurn, openBallot } = setup(t, 10);
   host.submit("secret page0");
   assert.doesNotMatch(JSON.stringify(players[1].state), /secret/);
   players.slice(1).forEach((p, i) => p.submit("secret page" + (i + 1)));
@@ -97,14 +93,10 @@ test("ten private three-turn builds receive two shared requests before an anonym
   assert.match(host.state.preview!, /page0/);
   assert.doesNotMatch(JSON.stringify(viewer.state), /page0|secret/);
   assert.doesNotMatch(JSON.stringify(players[1].state), /page0/);
-  const firstRequest = JSON.stringify(model.doGenerateCalls[0].prompt);
-  for (let i = 0; i < 10; i++) assert.ok(firstRequest.includes("<p>page" + i + "</p>"));
-  assert.doesNotMatch(firstRequest, /secret|Player 0/);
   await playTurn();
-  assert.deepEqual(host.state.constraints, ["Extra eins bitte.", "Extra zwei bitte."]);
-  assert.deepEqual(players[9].state.constraints, host.state.constraints);
+  assert.equal(host.state.turn, 3);
+  assert.doesNotMatch(JSON.stringify(viewer.state), /page0|secret/);
   await playTurn();
-  assert.doesNotMatch(JSON.stringify(model.doStreamCalls), /Extra eins|Extra zwei/);
   await openBallot();
   const own = host.state.ownBuild!;
   const other = (own + 1) % 10;
@@ -148,7 +140,6 @@ test("a missed turn keeps the previous build and a second win ends the match wit
       await advance(30_000);
       assert.notEqual(host.state.task!.id, first);
       assert.equal(host.state.preview, undefined);
-      assert.deepEqual(host.state.constraints, []);
     }
   }
   await advance(30_000);

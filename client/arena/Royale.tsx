@@ -56,7 +56,7 @@ function Workshop({ state, send, live, offset }: Props & { live: boolean; offset
       <div className="flex flex-wrap gap-2">
         {players.map((p) => (
           <Badge key={p.id} variant={p.id === me ? "default" : "secondary"}>
-            {p.name} · {p.offline ? "Platz reserviert" : p.building ? "Agent arbeitet" : phase === "prompt"
+            {p.name} · {p.offline ? "Platz reserviert" : p.building ? (p.id === me && draft?.progress) || "Agent arbeitet" : phase === "prompt"
               ? p.submitted ? "Abgegeben" : "Schreibt" : p.submitted ? "Fertig" : "Ausgesetzt"}
           </Badge>
         ))}
@@ -94,7 +94,7 @@ function Workshop({ state, send, live, offset }: Props & { live: boolean; offset
           <PromptInputBody>
             <PromptInputTextarea aria-label="Ihr Prompt" value={prompt} maxLength={maxPromptLength}
               onChange={(e) => setInput({ deadline, text: e.target.value })}
-              placeholder={live ? "Ihr Agent kennt die Aufgabe und Vorgaben nicht. Was soll er bauen?" : "Demo · Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+              placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo · Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
           <PromptInputFooter>
             <CardDescription>Ein Prompt pro Zug · Automatische Abgabe kurz vor Ablauf</CardDescription>
@@ -102,8 +102,7 @@ function Workshop({ state, send, live, offset }: Props & { live: boolean; offset
           </PromptInputFooter>
         </PromptInput>
       ) : (
-        <Shimmer>{phase === "planning" ? "Der Game Master prüft alle Versionen und ergänzt die Aufgabe …"
-          : phase === "building" ? "Die Agenten arbeiten …" : "Warten auf die weiteren Abgaben …"}</Shimmer>
+        <Shimmer>{phase === "building" ? "Die Agenten arbeiten …" : "Warten auf die weiteren Abgaben …"}</Shimmer>
       )}
     </>
   );
@@ -203,8 +202,8 @@ export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
   live: boolean; offset: number; copied: boolean; onCopy: () => void;
 }) {
   const now = useNow() + offset;
-  const { phase, task, round, turn, constraints, deadline } = state;
-  const workshop = phase === "prompt" || phase === "building" || phase === "planning";
+  const { phase, task, round, turn, deadline } = state;
+  const workshop = phase === "prompt" || phase === "building";
   if (phase === "lobby") return <Waiting state={state} send={send} copied={copied} onCopy={onCopy} />;
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
@@ -216,7 +215,6 @@ export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
             <Badge variant="secondary">Battle Royale · Runde {round}{workshop && " · Zug " + turn + "/3"}</Badge>
             {deadline !== undefined && <Badge>{Math.max(0, Math.ceil((deadline - now) / 1000))} s</Badge>}
           </CardAction>
-          {constraints.map((text, i) => <CardDescription className="col-span-full" key={i}><Badge variant="outline">Zug {i + 2}</Badge> {text}</CardDescription>)}
           <div className="col-span-full flex flex-wrap gap-1">
             {state.players.map((p) => <Badge key={p.id} variant="outline"><Trophy /> {p.name} · {p.wins}</Badge>)}
           </div>

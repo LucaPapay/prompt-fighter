@@ -39,6 +39,7 @@ export type Snapshot = {
 
 export type Draft = {
   type: "draft";
+  progress?: string;
   side: Side;
   deadline: number;
   reply: string;

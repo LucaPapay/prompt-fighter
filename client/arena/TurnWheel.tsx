@@ -6,8 +6,8 @@ import { Card, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 const tile = 176; // px, tile width incl. gap
-const loops = 8;
-const landLoop = 6;
+const landLoop = Math.ceil(24 / sectors.length);
+const loops = landLoop + 2;
 const strip = Array.from({ length: loops }, () => sectors).flat();
 
 /** Horizontal case-opening reel across the top. The arena stays visible below it. */

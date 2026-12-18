@@ -3,7 +3,7 @@ import type { Entry, Task } from "./game.ts";
 export const minPlayers = 3;
 export const maxPlayers = 10;
 
-export type RoyalePhase = "lobby" | "prompt" | "building" | "planning" | "showcase" | "vote" | "runoff" | "results" | "finished";
+export type RoyalePhase = "lobby" | "prompt" | "building" | "showcase" | "vote" | "runoff" | "results" | "finished";
 export type RoyaleEntry = Pick<Entry, "prompt" | "agentReply" | "html">;
 export type RoyalePlayer = {
   id: number;
@@ -26,10 +26,9 @@ export type RoyaleState = {
   round: number;
   turn: number;
   task?: Task;
-  constraints: string[];
   chat: Pick<RoyaleEntry, "prompt" | "agentReply">[];
   preview?: string;
-  draft?: { reply: string; html?: string };
+  draft?: { reply: string; html?: string; progress?: string };
   // Build indices are assigned only after shuffling and stay stable through the vote.
   showing: number;
   buildCount: number;

@@ -43,10 +43,10 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
           </ButtonGroup>
           <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Spiel. Jede Runde hat drei Züge mit je {turnSeconds} Sekunden.</CardDescription>
           {mode === "royale" ? (
-            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Vor Zug 2 und 3 ergänzt der Game Master die Vorgaben. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
+            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
           ) : <>
             <CardDescription>Beide erhalten ein zufälliges Startitem. In jedem Zug gibt es ein weiteres Item für den Gewinn der Rad-Challenge.</CardDescription>
-            {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
+            {live && <CardDescription>In Zug 2 und 3 können Sie die eigene Idee frei weiterentwickeln. Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
           </>}
         </CardHeader>
         <CardContent className="grid gap-4">

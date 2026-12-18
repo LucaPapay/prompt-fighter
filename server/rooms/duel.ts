@@ -5,7 +5,6 @@ import { maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
 import { playtestMs, turnBreakMs } from "../../shared/timing.ts";
 import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
-import { nextConstraint } from "../agents/game-master.ts";
 import { build } from "../agents/openai.ts";
 import type { Capture } from "../jury/screenshots.ts";
 import { judge, type Submissions } from "../jury/judge.ts";
@@ -26,7 +25,6 @@ type DuelOptions = {
   model?: LanguageModel;
   judgeModel?: LanguageModel;
   capture?: Capture;
-  masterModel?: LanguageModel;
   powerModel?: LanguageModel;
   turnMs: number;
   storage: RoomStore;
@@ -34,7 +32,7 @@ type DuelOptions = {
 };
 
 export function createDuel(room: Room, host: Send, options: DuelOptions) {
-  const { model, judgeModel = model, masterModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
+  const { model, judgeModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
   const pool = model ? items : items.filter((item) => item !== "Power-up");
   const drawItem = () => pool[randomInt(pool.length)];
   const prompts: Submissions = { A: [], B: [] };
@@ -163,8 +161,9 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function scheduleTurn() {
-    const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
-    turn.wheel = spin(Date.now() + spinMs + resultMs);
+    const game = room.game!;
+    const turn = game.rounds.at(-1)!.turns.at(-1)!;
+    turn.wheel = spin(Date.now() + spinMs + resultMs, game);
     turn.deadline = turn.wheel.opensAt + turnMs;
     for (const player of room.players) {
       if (!player) continue;
@@ -211,8 +210,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     // Start both agents on the same clock, including any retry. The jury is independent.
     const buildSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
     await Promise.all(jobs.map(async ({ side }) => {
-      function update(reply: string, html?: string) {
-        const draft: Draft = { type: "draft", side, deadline: turn.deadline, reply, html };
+      function update(reply: string, html?: string, progress?: string) {
+        const draft: Draft = { type: "draft", side, deadline: turn.deadline, reply, html, progress };
         drafts.set(side, draft);
         notifyAll(draft);
       }
@@ -236,17 +235,13 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       broadcast();
     }));
     if (signal.aborted) return;
-    const brief = roundBrief(round);
     if (turn.number < 3) {
-      // The game master writes the next requirement while both players test.
-      const [constraint] = await Promise.all([
-        nextConstraint(masterModel, { task: brief.task, constraints: brief.constraints, builds: [brief.a, brief.b] }, signal),
-        testingTime(options.breakMs ?? turnBreakMs),
-      ]);
+      await testingTime(options.breakMs ?? turnBreakMs);
       if (signal.aborted) return;
-      startNextTurn(round, Date.now(), constraint);
+      startNextTurn(round);
       scheduleTurn();
     } else {
+      const brief = roundBrief(round);
       // The jury runs during the playtest. Only the reveal waits for both to finish.
       const testing = brief.a || brief.b ? testingTime(playtestMs) : Promise.resolve();
       const verdict = await judge(judgeModel, { ...brief, prompts, capture: options.capture }, signal, (seconds) => {

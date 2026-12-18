@@ -106,13 +106,13 @@ export function ChallengeResult({ round, turn, winner, now }: {
   const name = reward && (winner ? `${reward.side} · ${winner}` : reward.side);
   const item = reward && itemDetails[reward.item];
   return (
-    <Dialog open={manualOpen ?? now < revealedAt + 4_000} onOpenChange={setManualOpen}>
+    <Dialog modal={false} open={manualOpen ?? now < revealedAt + 4_000} onOpenChange={setManualOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Trophy /> {reward ? `${name} gewinnt ${reward.item}` : "Challenge ohne Sieger"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="top-4 translate-y-0 gap-2 sm:max-w-md" onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogDescription>Runde {round} · Zug {turn.number} · {wheel.rule}</DialogDescription>
           <DialogTitle className="flex items-center gap-2">

@@ -73,7 +73,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const draft = currentDraft(turn, drafts, side);
   const testing = turn.number === 3 && turn.revealed && !building;
   const status = round.verdict ? (round.verdict.winnerSide === side ? "Sieg" : "Niederlage")
-    : building ? "Agent arbeitet" : testing ? (preview ? "Spielbereit" : "Keine Version") : !turn.revealed && submitted ? "Abgegeben"
+    : building ? draft?.progress ?? "Agent arbeitet" : testing ? (preview ? "Spielbereit" : "Keine Version") : !turn.revealed && submitted ? "Abgegeben"
     : turn.revealed ? "Wartet" : expired ? "Zeit abgelaufen" : "Schreibt";
   const name = player?.name ?? side;
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
