@@ -94,6 +94,16 @@ test("the jury's anonymous selection awards the win to the corresponding seat", 
   assert.equal(verdict.winnerSide, request.indexOf(a) < request.indexOf(b) ? "A" : "B");
 });
 
+test("a jury explanation stops after the winning sentence even if a second sentence is cut short", async () => {
+  const reason = "Die Lösung gewinnt, weil alle 1.000 Etagen direkt erreichbar sind.";
+  const result = { functionality: "first", usability: "equal", design: "first", reason: reason + " Allerdings ist in der" };
+  const model = new MockLanguageModelV4({
+    doGenerate: { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish },
+  });
+  const verdict = await judge(model, task, "<p>Lift</p>", "<p>Stairs</p>", signal);
+  assert.equal(verdict.reason, reason);
+});
+
 test("a stalled provider cannot block a replacement build even when it ignores cancellation", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const timeout = new AbortController();

@@ -9,8 +9,17 @@ const comparison = z.object({
   functionality: preference,
   usability: preference,
   design: z.enum(["first", "second"]),
-  reason: z.string().trim().min(1).max(300),
+  reason: z.string().trim().min(1),
 });
+
+const sentences = new Intl.Segmenter("de", { granularity: "sentence" });
+
+function winningReason(text: string) {
+  // A hard schema length limit can cut off the explanation mid-sentence.
+  const reason = sentences.segment(text).containing(0)!.segment.trim();
+  if (reason.length > 300 || !/[.!?]$/.test(reason)) throw new Error("Incomplete jury explanation");
+  return reason;
+}
 
 export async function judge(model: LanguageModel | undefined, task: Task, a: string | undefined, b: string | undefined,
   signal: AbortSignal, onPause?: (seconds: number) => void): Promise<Verdict> {
@@ -37,7 +46,8 @@ export async function judge(model: LanguageModel | undefined, task: Task, a: str
     "Evaluate both in the same sandbox without network or storage. Trace actual controls, event handlers and state changes against the task.",
     "Decide in priority order: functionality (working requirements and edge cases), usability (clear controls and feedback), design (legibility and layout).",
     "Mark equally effective implementations equal for the first two criteria. If both tie, choose the stronger design, breaking a design tie by simplicity.",
-    "Ignore submission order and code length. Explain the first decisive difference in one short, formal German sentence.",
+    "Ignore submission order and code length. Explain the winning advantage in one complete German sentence of at most 20 words.",
+    "Begin with 'Die Lösung gewinnt, weil' and end with a period. Never call either page first or second in the explanation.",
     "Use concrete evidence. Do not copy submission text, mention labels, scores or claim to have run the code.",
   ].join("\n");
 
@@ -52,6 +62,6 @@ export async function judge(model: LanguageModel | undefined, task: Task, a: str
       providerOptions: { openai: { store: false } },
     });
     const winner = [output.functionality, output.usability, output.design].find((choice) => choice !== "equal");
-    return { winnerSide: winner === "first" ? first : second, reason: output.reason };
+    return { winnerSide: winner === "first" ? first : second, reason: winningReason(output.reason) };
   }, onPause);
 }
