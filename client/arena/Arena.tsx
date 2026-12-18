@@ -11,7 +11,7 @@ import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
 import { JuryFeedback } from "./JuryFeedback";
-import { ChallengeResult } from "./Inventory";
+import { ChallengeResult, Inventory } from "./Inventory";
 import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { InputGroupAddon } from "@/components/ui/input-group";
@@ -200,7 +200,17 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       )}
 
       {galleryTitles ? (
-        <MatchGallery rounds={game.rounds} titles={galleryTitles} players={room.players} />
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            {room.players.map((p) => p && (
+              <Card key={p.side} className="min-w-0 flex-row items-center justify-between gap-2 px-4 py-2">
+                <CardTitle className="truncate">{p.side} · {p.name}</CardTitle>
+                <Inventory player={p} />
+              </Card>
+            ))}
+          </div>
+          <MatchGallery rounds={game.rounds} titles={galleryTitles} players={room.players} />
+        </>
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
           {sides.map((side) => (

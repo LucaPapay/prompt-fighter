@@ -26,17 +26,17 @@ const minSlots = 3;
  * Square item slots for one player. Both players see both inventories; only the
  * owner can use theirs while the turn is open.
  */
-export function Inventory({ player, usable, round, submitted, now, send, onSabotage }: {
+export function Inventory({ player, controls }: {
   player: Player;
-  usable: boolean;
-  round: Round;
-  submitted: Snapshot["room"]["submitted"];
-  now: number;
-  send: (command: Command) => void;
-  /** Sabotage needs extra text, so the parent shows a form instead of sending right away. */
-  onSabotage: () => void;
+  controls?: {
+    round: Round;
+    submitted: Snapshot["room"]["submitted"];
+    now: number;
+    send: (command: Command) => void;
+    onSabotage: () => void;
+  };
 }) {
-  const turn = round.turns.at(-1)!;
+  const turn = controls?.round.turns.at(-1);
   const stacks = [...new Set(player.inventory)];
   const slots = Math.max(minSlots, stacks.length);
 
@@ -46,15 +46,16 @@ export function Inventory({ player, usable, round, submitted, now, send, onSabot
         const item = stacks[index];
         if (!item) return <ItemSlot key={`empty-${index}`} role="listitem" className="size-10" disabled />;
         const { icon: Icon, rarity, description } = itemDetails[item];
-        const blocked = usable ? itemBlocked(round, player.side, item, submitted, now) : undefined;
+        const blocked = controls && itemBlocked(controls.round, player.side, item, controls.submitted, controls.now);
         return (
-          <ItemSlot key={item} role="listitem" className="size-10" label={item} rarity={rarity}
+          <ItemSlot key={item} role="listitem" className="size-10 disabled:opacity-80" label={item} rarity={rarity}
             quantity={player.inventory.filter((owned) => owned === item).length}
-            disabled={!usable || turn.revealed || !!blocked}
+            disabled={!turn || turn.revealed || !!blocked}
             tooltip={<ItemTooltip name={item} rarity={rarity} description={blocked ?? description} />}
             onClick={() => {
-              if (item === "Sabotage") onSabotage();
-              else send({ type: "item", item, deadline: turn.deadline });
+              if (!controls || !turn) return;
+              if (item === "Sabotage") controls.onSabotage();
+              else controls.send({ type: "item", item, deadline: turn.deadline });
             }}>
             <Icon />
           </ItemSlot>

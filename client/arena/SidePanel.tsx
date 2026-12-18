@@ -98,9 +98,10 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             {submitted ? <Check /> : <Timer />}
           </CooldownIndicator>
         )}
-        {player && !testing && (
-          <Inventory player={player} usable={side === me && !!timer} round={round} submitted={roomSubmitted} now={now} send={send}
-            onSabotage={() => setSabotage(!sabotage)} />
+        {player && (
+          <Inventory player={player} controls={side === me && timer ? {
+            round, submitted: roomSubmitted, now, send, onSabotage: () => setSabotage(!sabotage),
+          } : undefined} />
         )}
         <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
       </PlayerCard>
