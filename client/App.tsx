@@ -55,6 +55,7 @@ export function App() {
             {copied === "watch" ? "Kopiert" : "Zuschauerlink kopieren"}
           </Button>}
           {room && <Button variant="ghost" disabled={!connected} onClick={() => send({ type: "leave" })}>Verlassen</Button>}
+          {!state && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen</a></Button>}
         </div>
       </header>
       <Separator />
