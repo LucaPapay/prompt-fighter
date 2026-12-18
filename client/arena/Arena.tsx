@@ -8,13 +8,17 @@ import { TurnWheel } from "./TurnWheel";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { Timer } from "lucide-react";
+import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { MatchBanner } from "@/components/match-banner";
+import { StatBar } from "@/components/stat-bar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 
 const sides: Side[] = ["A", "B"];
+/** Matches `intermissionMs` in server/rooms/duel.ts. */
+const nextRoundSeconds = 30;
 
 /** Ticks every 200 ms so the turn timer counts down smoothly. */
 function useNow() {
@@ -105,10 +109,8 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
               const base = turn.entries[side].mineDeadline ?? turn.deadline;
               const total = state.turnMs + Math.max(base, deadlineFor(turn, side)) - turn.deadline;
               return (
-                <div key={side} className="flex items-center gap-2">
-                  <Badge variant="outline">{side} · {room.submitted[side] ? "Abgegeben" : `${Math.ceil(ms / 1000)} s`}</Badge>
-                  <Progress value={room.submitted[side] ? 0 : Math.min(100, ms / total * 100)} aria-label={`Restzeit ${side}`} />
-                </div>
+                <StatBar key={side} label={`${player(side)?.name ?? side}${room.submitted[side] ? " · Abgegeben" : ""}`}
+                  value={room.submitted[side] ? 0 : Math.ceil(ms / 1000)} max={Math.ceil(total / 1000)} unit="s" locale="de-DE" icon={<Timer />} />
               );
             })}
           </CardContent>
@@ -136,9 +138,10 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
             <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
           </div>
           {state.nextRoundAt !== undefined && (
-            <Badge variant="secondary" role="timer">
-              Nächste Runde in {Math.max(0, Math.ceil((state.nextRoundAt - serverNow) / 1000))} s
-            </Badge>
+            <CooldownIndicator label="Nächste Runde" remaining={Math.max(0, Math.ceil((state.nextRoundAt - serverNow) / 1000))}
+              duration={nextRoundSeconds}>
+              <Timer />
+            </CooldownIndicator>
           )}
           {!viewing && (
             <Button disabled={ready} onClick={() => send({ type: "ready" })}>

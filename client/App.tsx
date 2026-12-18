@@ -3,8 +3,10 @@ import type { Side } from "../shared/game";
 import { Arena } from "./arena/Arena";
 import { Lobby } from "./lobby/Lobby";
 import { WaitingRoom } from "./lobby/WaitingRoom";
+import { ThemePicker } from "./dev/ThemePicker";
 import { useConnection } from "./use-connection";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { OnlineStatusBadge } from "@/components/online-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -33,9 +35,12 @@ export function App() {
     <main className="flex h-dvh flex-col gap-4 p-4">
       <header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
-        {!connected && <Badge variant="secondary">Verbinden …</Badge>}
+        {!connected && <OnlineStatusBadge status="away" label="Verbinden …" />}
         {state?.side === "viewer" && <Badge variant="outline">Zuschauermodus</Badge>}
-        {room && <Button variant="ghost" className="ml-auto" onClick={() => send({ type: "leave" })}>Verlassen</Button>}
+        <div className="ml-auto flex items-center gap-2">
+          {room && <Button variant="ghost" onClick={() => send({ type: "leave" })}>Verlassen</Button>}
+          {import.meta.env.DEV && <ThemePicker />}
+        </div>
       </header>
       <Separator />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

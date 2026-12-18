@@ -1,51 +1,394 @@
 @import "tailwindcss" source("./");
 @import "tw-animate-css";
+@import "@fontsource/pixelify-sans";
+@import "@fontsource/lilita-one";
+@import "@fontsource-variable/oswald";
+@import "@fontsource-variable/fredoka";
+@import "@fontsource-variable/cinzel";
+@import "@fontsource-variable/orbitron";
+@import "@fontsource/press-start-2p";
 /* Streamdown (AI Elements MessageResponse) ships its own Tailwind classes. */
 @source "../node_modules/streamdown/dist/*.js";
 @custom-variant dark (&:is(.dark *));
 
-/* shadcn/ui neutral defaults */
-@theme {
-  --color-background: oklch(1 0 0);
-  --color-foreground: oklch(0.145 0 0);
-  --color-card: oklch(1 0 0);
-  --color-card-foreground: oklch(0.145 0 0);
-  --color-popover: oklch(1 0 0);
-  --color-popover-foreground: oklch(0.145 0 0);
-  --color-primary: oklch(0.205 0 0);
-  --color-primary-foreground: oklch(0.985 0 0);
-  --color-secondary: oklch(0.97 0 0);
-  --color-secondary-foreground: oklch(0.205 0 0);
-  --color-muted: oklch(0.97 0 0);
-  --color-muted-foreground: oklch(0.556 0 0);
-  --color-accent: oklch(0.97 0 0);
-  --color-accent-foreground: oklch(0.205 0 0);
-  --color-destructive: oklch(0.577 0.245 27.325);
-  --color-border: oklch(0.922 0 0);
-  --color-input: oklch(0.922 0 0);
-  --color-ring: oklch(0.708 0 0);
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
+/* shadcn/ui neutral defaults (light). CritUI themes override these variables. */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --success: oklch(0.6 0.16 150);
+  --warning: oklch(0.7 0.16 75);
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground; }
+  [data-style="voxel"] {
+    --background: oklch(0.27 0.012 70);
+    --foreground: oklch(0.96 0.01 90);
+    --card: oklch(0.34 0.014 70);
+    --card-foreground: oklch(0.96 0.01 90);
+    --popover: oklch(0.34 0.014 70);
+    --popover-foreground: oklch(0.96 0.01 90);
+    --primary: oklch(0.74 0.18 138);
+    --primary-foreground: oklch(0.2 0.05 138);
+    --muted: oklch(0.22 0.01 70);
+    --muted-foreground: oklch(0.78 0.015 80);
+    --accent: oklch(0.4 0.015 70);
+    --accent-foreground: oklch(0.96 0.01 90);
+    --border: oklch(0.12 0.005 70);
+    --ring: oklch(0.85 0.16 95);
+    --destructive: oklch(0.65 0.21 28);
+    --success: oklch(0.74 0.18 138);
+    --warning: oklch(0.83 0.16 85);
+    --crit-radius: 0;
+    --crit-border: 2px;
+    --crit-font: var(--font-crit-voxel, 'Pixelify Sans', monospace);
+    --crit-italic: normal;
+    --crit-shadow: inset -3px -3px 0 rgb(0 0 0 / 0.35), inset 3px 3px 0 rgb(255 255 255 / 0.16);
+    --crit-skew: 0deg;
+    --crit-bar: 0.875rem;
+    --crit-fill: repeating-linear-gradient(90deg, transparent 0 10px, rgb(0 0 0 / 0.28) 10px 12px);
+    --rarity-common: oklch(0.75 0.01 250);
+    --rarity-uncommon: oklch(0.8 0.17 150);
+    --rarity-rare: oklch(0.75 0.14 245);
+    --rarity-epic: oklch(0.74 0.17 305);
+    --rarity-legendary: oklch(0.82 0.16 75);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-voxel;
+  }
+  [data-style="storm"] {
+    --background: oklch(0.3 0.11 252);
+    --foreground: oklch(0.98 0.01 250);
+    --card: oklch(0.38 0.13 250);
+    --card-foreground: oklch(0.98 0.01 250);
+    --popover: oklch(0.38 0.13 250);
+    --popover-foreground: oklch(0.98 0.01 250);
+    --primary: oklch(0.9 0.18 98);
+    --primary-foreground: oklch(0.25 0.06 98);
+    --muted: oklch(0.22 0.09 254);
+    --muted-foreground: oklch(0.85 0.05 245);
+    --accent: oklch(0.46 0.14 248);
+    --accent-foreground: oklch(0.98 0.01 250);
+    --border: oklch(0.15 0.05 255);
+    --ring: oklch(0.9 0.18 98);
+    --destructive: oklch(0.68 0.22 25);
+    --success: oklch(0.82 0.2 145);
+    --warning: oklch(0.86 0.17 75);
+    --crit-radius: 0.375rem;
+    --crit-border: 2px;
+    --crit-font: var(--font-crit-storm, 'Lilita One', sans-serif);
+    --crit-italic: italic;
+    --crit-shadow: 3px 3px 0 rgb(0 0 0 / 0.45);
+    --crit-skew: -12deg;
+    --crit-bar: 0.75rem;
+    --crit-fill: linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 55%);
+    --rarity-common: oklch(0.75 0.01 250);
+    --rarity-uncommon: oklch(0.8 0.17 150);
+    --rarity-rare: oklch(0.75 0.14 245);
+    --rarity-epic: oklch(0.74 0.17 305);
+    --rarity-legendary: oklch(0.82 0.16 75);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-storm;
+  }
+  [data-style="heist"] {
+    --background: oklch(0.15 0.008 30);
+    --foreground: oklch(0.97 0.005 30);
+    --card: oklch(0.2 0.01 30);
+    --card-foreground: oklch(0.97 0.005 30);
+    --popover: oklch(0.2 0.01 30);
+    --popover-foreground: oklch(0.97 0.005 30);
+    --primary: oklch(0.72 0.2 5);
+    --primary-foreground: oklch(0.15 0.03 5);
+    --muted: oklch(0.25 0.01 30);
+    --muted-foreground: oklch(0.74 0.01 30);
+    --accent: oklch(0.3 0.012 30);
+    --accent-foreground: oklch(0.97 0.005 30);
+    --border: oklch(0.05 0 0);
+    --ring: oklch(0.72 0.2 5);
+    --destructive: oklch(0.66 0.22 25);
+    --success: oklch(0.78 0.19 148);
+    --warning: oklch(0.85 0.16 85);
+    --crit-radius: 0;
+    --crit-border: 2px;
+    --crit-font: var(--font-crit-heist, 'Oswald', sans-serif);
+    --crit-italic: normal;
+    --crit-shadow: 0 3px 0 rgb(0 0 0 / 0.7);
+    --crit-skew: -6deg;
+    --crit-bar: 0.625rem;
+    --crit-fill: linear-gradient(90deg, transparent 40%, rgb(255 255 255 / 0.28));
+    --rarity-common: oklch(0.75 0.01 250);
+    --rarity-uncommon: oklch(0.8 0.17 150);
+    --rarity-rare: oklch(0.75 0.14 245);
+    --rarity-epic: oklch(0.74 0.17 305);
+    --rarity-legendary: oklch(0.82 0.16 75);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-heist;
+  }
+  [data-style="brick"] {
+    --background: oklch(0.95 0.025 235);
+    --foreground: oklch(0.24 0.04 255);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.24 0.04 255);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.24 0.04 255);
+    --primary: oklch(0.5 0.2 255);
+    --primary-foreground: oklch(1 0 0);
+    --muted: oklch(0.89 0.035 240);
+    --muted-foreground: oklch(0.42 0.04 255);
+    --accent: oklch(0.85 0.05 240);
+    --accent-foreground: oklch(0.24 0.04 255);
+    --border: oklch(0.24 0.04 255);
+    --ring: oklch(0.5 0.2 255);
+    --destructive: oklch(0.56 0.22 27);
+    --success: oklch(0.6 0.17 150);
+    --warning: oklch(0.7 0.16 65);
+    --crit-radius: 0.75rem;
+    --crit-border: 3px;
+    --crit-font: var(--font-crit-brick, 'Fredoka', sans-serif);
+    --crit-italic: normal;
+    --crit-shadow: 0 4px 0 oklch(0.24 0.04 255);
+    --crit-skew: 0deg;
+    --crit-bar: 1rem;
+    --crit-fill: linear-gradient(180deg, rgb(255 255 255 / 0.4) 0 35%, transparent 35%);
+    --rarity-common: oklch(0.5 0.01 250);
+    --rarity-uncommon: oklch(0.5 0.15 150);
+    --rarity-rare: oklch(0.5 0.17 250);
+    --rarity-epic: oklch(0.5 0.21 305);
+    --rarity-legendary: oklch(0.5 0.14 55);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-brick;
+  }
+  [data-style="rune"] {
+    --background: oklch(0.2 0.02 60);
+    --foreground: oklch(0.93 0.03 85);
+    --card: oklch(0.26 0.03 60);
+    --card-foreground: oklch(0.93 0.03 85);
+    --popover: oklch(0.26 0.03 60);
+    --popover-foreground: oklch(0.93 0.03 85);
+    --primary: oklch(0.8 0.13 85);
+    --primary-foreground: oklch(0.2 0.03 60);
+    --muted: oklch(0.16 0.02 60);
+    --muted-foreground: oklch(0.78 0.04 80);
+    --accent: oklch(0.32 0.035 60);
+    --accent-foreground: oklch(0.93 0.03 85);
+    --border: oklch(0.6 0.1 80);
+    --ring: oklch(0.8 0.13 85);
+    --destructive: oklch(0.62 0.2 28);
+    --success: oklch(0.74 0.16 145);
+    --warning: oklch(0.8 0.15 70);
+    --crit-radius: 0.125rem;
+    --crit-border: 1px;
+    --crit-font: var(--font-crit-rune, 'Cinzel', serif);
+    --crit-italic: normal;
+    --crit-shadow: 0 0 0 2px oklch(0.2 0.02 60), 0 0 0 3px oklch(0.6 0.1 80 / 0.6);
+    --crit-skew: 0deg;
+    --crit-bar: 0.5rem;
+    --crit-fill: linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent 50%, rgb(0 0 0 / 0.3));
+    --rarity-common: oklch(0.82 0.01 80);
+    --rarity-uncommon: oklch(0.78 0.17 145);
+    --rarity-rare: oklch(0.7 0.15 250);
+    --rarity-epic: oklch(0.68 0.19 305);
+    --rarity-legendary: oklch(0.76 0.17 55);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-rune;
+  }
+  [data-style="neon"] {
+    --background: oklch(0.14 0.03 290);
+    --foreground: oklch(0.95 0.02 200);
+    --card: oklch(0.19 0.04 290);
+    --card-foreground: oklch(0.95 0.02 200);
+    --popover: oklch(0.19 0.04 290);
+    --popover-foreground: oklch(0.95 0.02 200);
+    --primary: oklch(0.7 0.25 340);
+    --primary-foreground: oklch(0.12 0.03 340);
+    --muted: oklch(0.11 0.03 290);
+    --muted-foreground: oklch(0.76 0.05 250);
+    --accent: oklch(0.25 0.05 290);
+    --accent-foreground: oklch(0.95 0.02 200);
+    --border: oklch(0.78 0.14 200);
+    --ring: oklch(0.78 0.14 200);
+    --destructive: oklch(0.66 0.24 20);
+    --success: oklch(0.85 0.2 160);
+    --warning: oklch(0.88 0.17 95);
+    --crit-radius: 0;
+    --crit-border: 1px;
+    --crit-font: var(--font-crit-neon, 'Orbitron', sans-serif);
+    --crit-italic: normal;
+    --crit-shadow: 0 0 10px oklch(0.78 0.14 200 / 0.45);
+    --crit-skew: -18deg;
+    --crit-bar: 0.375rem;
+    --crit-fill: repeating-linear-gradient(90deg, transparent 0 3px, rgb(0 0 0 / 0.35) 3px 4px);
+    --rarity-common: oklch(0.8 0.02 250);
+    --rarity-uncommon: oklch(0.85 0.2 155);
+    --rarity-rare: oklch(0.78 0.15 220);
+    --rarity-epic: oklch(0.72 0.22 310);
+    --rarity-legendary: oklch(0.86 0.17 80);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-neon;
+  }
+  [data-style="arcade"] {
+    --background: oklch(0.12 0 0);
+    --foreground: oklch(0.98 0 0);
+    --card: oklch(0.2 0.06 265);
+    --card-foreground: oklch(0.98 0 0);
+    --popover: oklch(0.2 0.06 265);
+    --popover-foreground: oklch(0.98 0 0);
+    --primary: oklch(0.88 0.18 98);
+    --primary-foreground: oklch(0.12 0 0);
+    --muted: oklch(0.08 0 0);
+    --muted-foreground: oklch(0.8 0.02 265);
+    --accent: oklch(0.28 0.07 265);
+    --accent-foreground: oklch(0.98 0 0);
+    --border: oklch(0.98 0 0);
+    --ring: oklch(0.88 0.18 98);
+    --destructive: oklch(0.64 0.24 27);
+    --success: oklch(0.8 0.22 145);
+    --warning: oklch(0.78 0.17 55);
+    --crit-radius: 0;
+    --crit-border: 2px;
+    --crit-font: var(--font-crit-arcade, 'Press Start 2P', monospace);
+    --crit-italic: normal;
+    --crit-shadow: 4px 4px 0 oklch(0.5 0.25 300);
+    --crit-skew: 0deg;
+    --crit-bar: 0.75rem;
+    --crit-fill: repeating-linear-gradient(90deg, transparent 0 6px, rgb(0 0 0 / 0.5) 6px 8px);
+    --rarity-common: oklch(0.85 0 0);
+    --rarity-uncommon: oklch(0.8 0.22 145);
+    --rarity-rare: oklch(0.72 0.17 240);
+    --rarity-epic: oklch(0.7 0.25 320);
+    --rarity-legendary: oklch(0.82 0.17 70);
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply font-crit-arcade;
+  }
 }
 
 :root {
   --success: oklch(0.6 0.16 150);
   --warning: oklch(0.7 0.16 75);
+  --rarity-common: oklch(0.5 0.01 250);
+  --rarity-uncommon: oklch(0.55 0.15 150);
+  --rarity-rare: oklch(0.55 0.17 250);
+  --rarity-epic: oklch(0.55 0.21 305);
+  --rarity-legendary: oklch(0.62 0.17 60);
 }
 
 .dark {
   --success: oklch(0.8 0.17 150);
   --warning: oklch(0.83 0.15 80);
+  --background: oklch(0.155 0.006 250);
+  --foreground: oklch(0.95 0.004 250);
+  --card: oklch(0.195 0.007 250);
+  --card-foreground: oklch(0.95 0.004 250);
+  --popover: oklch(0.215 0.008 250);
+  --popover-foreground: oklch(0.95 0.004 250);
+  --primary: oklch(0.88 0.2 128);
+  --primary-foreground: oklch(0.2 0.03 128);
+  --secondary: oklch(0.255 0.008 250);
+  --secondary-foreground: oklch(0.95 0.004 250);
+  --muted: oklch(0.235 0.007 250);
+  --muted-foreground: oklch(0.7 0.012 250);
+  --accent: oklch(0.275 0.009 250);
+  --accent-foreground: oklch(0.95 0.004 250);
+  --destructive: oklch(0.7 0.19 25);
+  --border: oklch(0.33 0.01 250);
+  --input: oklch(0.33 0.01 250);
+  --ring: oklch(0.88 0.2 128);
+  --radius: 0.125rem;
+  --rarity-common: oklch(0.75 0.01 250);
+  --rarity-uncommon: oklch(0.8 0.17 150);
+  --rarity-rare: oklch(0.75 0.14 245);
+  --rarity-epic: oklch(0.74 0.17 305);
+  --rarity-legendary: oklch(0.82 0.16 75);
 }
 
 @theme inline {
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --font-crit-voxel: 'Pixelify Sans', monospace;
+  --font-crit-storm: 'Lilita One', sans-serif;
+  --font-crit-heist: 'Oswald', sans-serif;
+  --font-crit-brick: 'Fredoka', sans-serif;
+  --font-crit-rune: 'Cinzel', serif;
+  --font-crit-neon: 'Orbitron', sans-serif;
+  --font-crit-arcade: 'Press Start 2P', monospace;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-rarity-legendary: var(--rarity-legendary);
+  --color-rarity-epic: var(--rarity-epic);
+  --color-rarity-rare: var(--rarity-rare);
+  --color-rarity-uncommon: var(--rarity-uncommon);
+  --color-rarity-common: var(--rarity-common);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+/*
+ * CritUI components read --crit-radius, --crit-border and --crit-shadow from the
+ * active theme. shadcn and AI Elements use fixed Tailwind classes instead, so this
+ * points their surfaces at the same variables. Unlayered, so it beats utilities.
+ * Focused elements keep shadcn's ring, which is also a box-shadow.
+ */
+[data-style] :is(
+  [data-slot="card"], [data-slot="alert"], [data-slot="input-group"], [data-slot="input"],
+  [data-slot="textarea"], [data-slot="badge"], [data-slot="progress"], [data-slot="select-trigger"],
+  [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="hover-card-content"],
+  [data-slot="tooltip-content"], [data-slot="dialog-content"],
+  [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]),
+  [data-crit-surface]
+) {
+  border-radius: var(--crit-radius);
+  border-width: var(--crit-border);
+}
+[data-style] :is(
+  [data-slot="card"], [data-slot="alert"], [data-slot="input-group"], [data-slot="input"],
+  [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="select-content"],
+  [data-slot="dropdown-menu-content"], [data-slot="hover-card-content"], [data-slot="dialog-content"],
+  [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]),
+  [data-crit-surface]
+):not(:focus-visible, :has(:focus-visible)) {
+  box-shadow: var(--crit-shadow);
 }

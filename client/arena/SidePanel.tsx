@@ -10,6 +10,8 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-e
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
 import { Inventory } from "./Inventory";
+import { Trophy } from "lucide-react";
+import { CurrencyCounter } from "@/components/currency-counter";
 import { PlayerCard } from "@/components/player-card";
 import { Badge } from "@/components/ui/badge";
 
@@ -74,16 +76,16 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           {items.filter((item) => affected(turn, side, item)).map((item) => (
             <Badge key={item} variant="secondary">{item === "Power-up" ? "Power-up vorgemerkt" : item}</Badge>
           ))}
-          <Badge variant="outline">{wins} {wins === 1 ? "Sieg" : "Siege"}</Badge>
+          <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
         </div>
       </PlayerCard>
       {player && <Inventory key={turn.deadline} player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send} />}
 
-      <WebPreview>
+      <WebPreview data-crit-surface>
         <WebPreviewBody srcDoc={preview ?? ""} title={`Vorschau ${side}`} referrerPolicy="no-referrer" />
       </WebPreview>
 
-      <Conversation className="rounded-lg border" aria-label={`Chat ${side}`} initial="instant" resize="instant">
+      <Conversation data-crit-surface className="rounded-lg border" aria-label={`Chat ${side}`} initial="instant" resize="instant">
         <ConversationContent>
           {visible.length === 0 && spiedText === undefined && (
             <ConversationEmptyState title={side === me ? "Noch keine Nachricht" : "Verdeckt"}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Command, LobbyRoom } from "../../shared/messages";
+import { ServerCard } from "@/components/server-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -53,13 +54,9 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
           )}
           {rooms.map(({ code, host, guest }) => (
             <div key={code} className="flex items-center gap-2">
-              <div className="mr-auto grid min-w-0 gap-1">
-                <Label className="wrap-anywhere">{guest ? `${host} gegen ${guest}` : host}</Label>
-                <CardDescription>{code} · {guest ? "Voll" : "Ein Platz frei"}</CardDescription>
-              </div>
-              {!guest && (
-                <Button aria-label={`Raum ${code} beitreten`} disabled={!canPlay} onClick={() => join(code)}>Beitreten</Button>
-              )}
+              <ServerCard className="flex-1" name={guest ? `${host} gegen ${guest}` : host} mode={code}
+                status={guest ? "full" : "online"} players={guest ? 2 : 1} maxPlayers={2}
+                onJoin={canPlay ? () => join(code) : undefined} />
               <Button variant="outline" aria-label={`Zuschauen in Raum ${code}`} onClick={() => send({ type: "watch", code })}>
                 Zuschauen
               </Button>
