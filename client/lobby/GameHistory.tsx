@@ -1,3 +1,4 @@
+import { History } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Command, ServerMessage } from "../../shared/messages";
 import { type GameSummary, versionAt } from "../../shared/replay";
@@ -46,7 +47,7 @@ export function GameHistory({ games, replay, error, send }: {
         send({ type: "history" });
       }
     }}>
-      <DialogTrigger asChild><Button variant="outline">Spielverlauf</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline"><History /> Spielverlauf</Button></DialogTrigger>
       <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-[94vw]">
         <DialogHeader>
           <DialogTitle>Spielverlauf</DialogTitle>

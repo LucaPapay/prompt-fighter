@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1100 264" fill="#112142" stroke="#112142" stroke-linejoin="round" stroke-linecap="round">
+  <title>Prompt Fighter</title>
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop offset=".54" stop-color="#fff"/><stop offset=".55" stop-color="#dcf6ff"/><stop offset="1" stop-color="#91dfff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff793"/><stop offset=".48" stop-color="#ffe446"/><stop offset=".49" stop-color="#ffca23"/><stop offset="1" stop-color="#ff991c"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".2" y2="1">
+      <stop stop-color="#304a77"/><stop offset="1" stop-color="#0b1535"/>
+    </linearGradient>
+    <path id="spark" fill="#ffdf39" stroke-width="3.5" d="M0-19 5-5 17 0 5 5 0 20-5 5-17 0-5-5Z"/>
+    <path id="bolt" fill="#ffdf39" stroke-width="5" d="M0 0 45 13 32 22 61 48 10 32 21 24Z"/>
+    <g id="glove" stroke-width="6">
+      <path fill="url(#ice)" d="M-39 17H30V55Q29 62 21 62H-29Q-39 61-39 52Z"/>
+      <path fill="currentColor" d="M-41 22Q-55 12-55-14V-31Q-55-56-29-58H9Q37-58 39-31L41-14C58-12 57 13 45 23Q30 36 11 36H-19Q-32 36-41 22Z"/>
+      <path fill="#071642" opacity=".23" stroke="none" d="M-50-6Q-37 16-10 14H12Q12-8 38-15L49-4Q42 36 2 33H-16Q-47 34-50-6"/>
+      <path fill="none" stroke="#fff" opacity=".74" stroke-width="7" d="M-42-25Q-42-45-24-45H-8"/>
+      <path fill="none" stroke-width="5" d="M40-14Q17-17 14 2Q14 11 20 15M-25 46H-9"/>
+    </g>
+    <g id="fighter" stroke-width="6">
+      <!-- Motion trails, antenna and shoulder shell -->
+      <path stroke="none" fill="currentColor" d="M0 115 102 89V111ZM24 132 93 112V124ZM15 233 95 208V222Z"/>
+      <path d="M120 59 101 29" stroke-width="9"/>
+      <circle cx="98" cy="23" r="13" fill="currentColor"/>
+      <circle cx="94" cy="19" r="4" fill="white" stroke="none"/>
+      <path fill="currentColor" d="M69 218Q74 162 152 140Q221 128 259 202L198 246 119 236Z"/>
+      <path fill="url(#ice)" d="M107 183 204 169 225 214 197 246 118 235Z"/>
+      <path fill="#ffdd32" stroke-width="4" d="M171 195 191 192 179 208 194 206 164 232 171 215 158 216Z"/>
+      <!-- Helmet and illuminated visor -->
+      <g transform="rotate(12 169 113)">
+        <rect x="81" y="46" width="172" height="135" rx="49" fill="currentColor"/>
+        <path d="M88 117Q104 155 139 155H214Q239 155 250 128Q245 176 203 177H133Q89 177 88 117" fill="#0b174b" opacity=".28" stroke="none"/>
+        <path d="M102 83Q112 59 143 59H166" stroke="#fff" opacity=".85" stroke-width="8" fill="none"/>
+        <rect x="119" y="75" width="139" height="84" rx="33" fill="url(#glass)"/>
+        <path d="M132 106Q135 86 158 86H225" stroke="#5675a1" stroke-width="4" fill="none"/>
+        <path d="M152 100 188 118Q185 141 167 133Q155 128 152 100ZM239 100 211 118Q214 138 227 131Q237 127 239 100Z" stroke="none" fill="white"/>
+        <path d="M149 99 188 118M240 99 211 118" stroke="currentColor" stroke-width="6"/>
+        <rect x="66" y="93" width="44" height="58" rx="17" fill="url(#ice)"/>
+        <rect x="67" y="103" width="25" height="37" rx="11" fill="currentColor" stroke-width="4"/>
+        <path d="M191 168H207" stroke-width="5"/>
+      </g>
+      <use xlink:href="#glove" transform="translate(262 190) rotate(28) scale(.93)"/>
+      <use xlink:href="#glove" transform="translate(91 198) rotate(-18) scale(.91)"/>
+      <use xlink:href="#spark" transform="translate(45 61) rotate(12)"/>
+      <use xlink:href="#spark" transform="translate(254 39) scale(.65)"/>
+      <use xlink:href="#bolt" transform="translate(291 47) rotate(14) scale(.83)"/>
+      <path d="M254 252 324 225M280 258 312 245" fill="none" stroke-width="5"/>
+    </g>
+
+    <!-- Hand-lettered wordmark. Outlines and extrusion use the same silhouettes. -->
+    <path id="p" fill-rule="evenodd" d="M0 0H35L46 10V36L35 46H18V62H0ZM18 15V31H28V15Z"/>
+    <path id="r" fill-rule="evenodd" d="M0 0H36L47 10V33L38 41 50 62H29L19 43H18V62H0ZM18 15V29H29V15Z"/>
+    <path id="t" d="M0 0H46V16H32V62H14V16H0Z"/>
+    <g id="prompt">
+      <use xlink:href="#p"/><use xlink:href="#r" x="50"/>
+      <path fill-rule="evenodd" d="M104 10 114 0H143L153 10V52L143 62H114L104 52ZM122 16V46H135V16Z"/>
+      <path d="M157 0H176L188 23 200 0H219V62H201V31L189 52H187L175 31V62H157Z"/>
+      <use xlink:href="#p" x="223"/><use xlink:href="#t" x="273"/>
+    </g>
+    <g id="fighter-word" transform="translate(0 67)">
+      <path d="M0 0H41V16H18V25H37V40H18V62H0ZM45 0H63V62H45ZM67 10 77 0H107L117 10V21H99V15H85V47H99V39H92V26H117V52L107 62H77L67 52ZM121 0H139V23H152V0H170V62H152V39H139V62H121Z"/>
+      <use xlink:href="#t" x="174"/>
+      <path d="M224 0H266V15H242V24H263V38H242V47H266V62H224Z"/>
+      <use xlink:href="#r" x="270"/>
+    </g>
+    <g id="title"><use xlink:href="#prompt"/><use xlink:href="#fighter-word"/></g>
+  </defs>
+
+  <use xlink:href="#fighter" color="#2685ff"/>
+  <use xlink:href="#fighter" color="#ff4d51" transform="translate(1100) scale(-1 1)"/>
+  <use xlink:href="#spark" transform="translate(392 21) scale(.7)"/>
+  <use xlink:href="#spark" transform="translate(739 228) rotate(15)"/>
+  <g transform="translate(550 123) rotate(-4) skewX(-11) scale(1.17 1.22) translate(-160 -65)">
+    <path fill="#112142" d="M10 0H-29L2 12ZM2 19H-51L4 29ZM305 99H366L310 110ZM314 117H347L310 124Z"/>
+    <use xlink:href="#title" stroke-width="18" y="7"/>
+    <use xlink:href="#title" stroke-width="16"/>
+    <use xlink:href="#title" stroke-width="2" fill="#2462ae" y="5"/>
+    <use xlink:href="#fighter-word" stroke-width="2" fill="#e85720" y="5"/>
+    <use xlink:href="#prompt" fill="url(#ice)" stroke-width="1.5"/>
+    <use xlink:href="#fighter-word" fill="url(#gold)" stroke-width="1.5"/>
+  </g>
+</svg>

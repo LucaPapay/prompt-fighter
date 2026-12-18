@@ -14,13 +14,14 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Ellipsis, Eye, LogOut } from "lucide-react";
+import { ArrowUpRight, Ellipsis, Eye, LogOut } from "lucide-react";
 
 export function App() {
   const { state, royale, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
   const [copied, setCopied] = useState<"code" | "watch" | "join">();
   const room = state?.room;
   const code = royale?.code ?? room?.code;
+  const home = !royale && !state;
   const viewing = royale?.me === "viewer" || state?.side === "viewer";
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
   const playing = royale ? royale.phase !== "lobby" && royale.phase !== "finished" : room?.game && room.game.status !== "finished";
@@ -67,9 +68,10 @@ export function App() {
   </>;
 
   return (
-    <main inert={!connected && !!code} className="flex h-dvh flex-col gap-4 p-4">
+    <main inert={!connected && !!code} className={home ? "lobby-page" : "flex h-dvh flex-col gap-4 p-4"}>
       {!playing && <><header className="flex items-center gap-3">
-        <Label>Prompt Fighter</Label>
+        {!home && <Label>Prompt Fighter</Label>}
+        {home && connected && <OnlineStatusBadge status="online" label={live ? "Server online" : "Demo-Modus"} />}
         {status}
         <div className="ml-auto flex items-center gap-2">
           {connected && !royale && (!room?.game || room.game.status === "finished") && (
@@ -82,10 +84,10 @@ export function App() {
             {copied === "watch" ? "Kopiert" : "Zuschauerlink kopieren"}
           </Button>}
           {code && <Button variant="ghost" disabled={!connected} onClick={() => send({ type: "leave" })}>Verlassen</Button>}
-          {!code && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen</a></Button>}
+          {!code && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen <ArrowUpRight /></a></Button>}
         </div>
       </header>
-      <Separator /></>}
+      {!home && <Separator />}</>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       {royale ? (
