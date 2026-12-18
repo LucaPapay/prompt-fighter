@@ -5,9 +5,10 @@ import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../
 import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
 import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
+import { nextConstraint } from "../agents/game-master.ts";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
-import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
+import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, roundBrief, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { challengeWinner, spinWheel } from "../rounds/wheel.ts";
 import type { RoomStore } from "../storage/store.ts";
@@ -22,6 +23,7 @@ export type Send = (message: ServerMessage) => void;
 type DuelOptions = {
   model?: LanguageModel;
   judgeModel?: LanguageModel;
+  masterModel?: LanguageModel;
   powerModel?: LanguageModel;
   turnMs: number;
   storage: RoomStore;
@@ -29,7 +31,7 @@ type DuelOptions = {
 };
 
 export function createDuel(room: Room, host: Send, options: DuelOptions) {
-  const { model, judgeModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
+  const { model, judgeModel = model, masterModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
   const pool = model ? items : items.filter((item) => item !== "Power-up");
   const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
@@ -139,11 +141,10 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
 
   function scheduleTurn() {
     const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
-    const now = Date.now();
-    if (turn.number > 1) turn.wheel = spin(now + spinMs + resultMs);
-    const start = turn.wheel?.opensAt ?? now;
+    turn.wheel = spin(Date.now() + spinMs + resultMs);
+    const start = turn.wheel.opensAt;
     turn.deadline = start + turnMs;
-    if (turn.wheel?.rule === "Zeitmine") {
+    if (turn.wheel.rule === "Zeitmine") {
       turn.entries[turn.wheel.target].mineDeadline = start + turnMs / 2;
     }
     for (const player of room.players) {
@@ -213,19 +214,19 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       broadcast();
     }));
     if (signal.aborted) return;
+    const brief = roundBrief(round);
     if (turn.number < 3) {
-      startNextTurn(round);
+      const constraint = await nextConstraint(masterModel, brief, signal);
+      if (signal.aborted) return;
+      startNextTurn(round, Date.now(), constraint);
       scheduleTurn();
     } else {
-      const task = tasksById.get(round.taskId)!;
-      const a = latestHtml(round, "A");
-      const b = latestHtml(round, "B");
       // The jury runs during the playtest. Only the reveal waits for both to finish.
-      if (a || b) {
+      if (brief.a || brief.b) {
         playtestUntil = Date.now() + playtestMs;
         sendSnapshots();
       }
-      const verdict = await judge(judgeModel, task, a, b, signal, (seconds) => {
+      const verdict = await judge(judgeModel, brief, signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
         notifyAll({ type: "error", message });
       });

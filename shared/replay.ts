@@ -14,6 +14,7 @@ export type ReplayTurn = {
   turn: number;
   title: string;
   description: string;
+  requirement: string | null;
   winner: Side;
   reason: string;
   promptA: string | null;

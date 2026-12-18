@@ -8,6 +8,7 @@ import { attachGameServer } from "../socket.ts";
 import { openStore } from "../storage/store.ts";
 
 test("watching and rejoining a full room preserve both seats and the hidden submission", { timeout: 5000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const server = createServer();
   attachGameServer(server, {}, openStore(":memory:"));
   const sockets: WebSocket[] = [];
@@ -52,7 +53,9 @@ test("watching and rejoining a full room preserve both seats and the hidden subm
   b.send({ type: "ready" });
   await b.next("state");
   const playing = await b.next("state");
-  const deadline = playing.room.game!.rounds[0].turns[0].deadline;
+  const { deadline, wheel } = playing.room.game!.rounds[0].turns[0];
+  assert.ok(wheel);
+  t.mock.timers.tick(wheel.opensAt - Date.now());
   // Even a client that includes draft text must not leak it in the opponent's WebSocket frames.
   const edit = { type: "typing", deadline, length: 6, text: "Geheim" } as const;
   a.send(edit);

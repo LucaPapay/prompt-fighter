@@ -11,10 +11,11 @@ const x = radius * Math.sin(Math.PI / sectors.length);
 const y = -radius * Math.cos(Math.PI / sectors.length);
 const wedge = `M0 0 L${-x} ${y} A${radius} ${radius} 0 0 1 ${x} ${y} Z`;
 
-export function TurnWheel({ wheel, round, turn, now, offset }: {
+export function TurnWheel({ wheel, round, turn, constraint, now, offset }: {
   wheel: Wheel;
   round: number;
   turn: number;
+  constraint?: string;
   now: number;
   offset: number;
 }) {
@@ -40,6 +41,7 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
         <CardHeader className="justify-items-center">
           <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
           <CardTitle>Glücksrad</CardTitle>
+          {constraint && <CardDescription role="status"><Badge>Neu vom Game Master</Badge> {constraint}</CardDescription>}
         </CardHeader>
         <CardContent className="grid justify-items-center gap-3">
           <div className="grid justify-items-center">
@@ -69,7 +71,7 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
               </>
             ) : (
               <>
-                <CardTitle>Challenge oder Mine?</CardTitle>
+                <CardTitle>90 % Challenge · 10 % Mine</CardTitle>
                 <CardDescription>Die Regel gilt nur für Zug {turn}.</CardDescription>
               </>
             )}
