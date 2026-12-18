@@ -7,12 +7,14 @@ type Drafts = Partial<Record<Draft["side"], Draft>>;
 
 const deadlineOf = (snapshot?: Snapshot) => snapshot?.room.game?.rounds.at(-1)?.turns.at(-1)?.deadline;
 
-// Keep the prefix stable as the prompt grows. An equal-length edit still changes the visible tail.
-const filler = Array.from({ length: 64 }, () => Math.random() < 0.5 ? "x" : "X").join("");
+// The opponent only sends a count. Even the word breaks under the blur are invented here.
+const filler = "Merula tini valeo dolina per aluna mirati velum solari te verena lumen. ";
 function updateMask(previous: string, length: number) {
   if (length < previous.length) return previous.slice(0, length);
   if (length === previous.length) {
-    return previous.slice(0, -6) + previous.slice(-6).replace(/[xX]/g, (c) => c === "x" ? "X" : "x");
+    // Change the silhouette when a replacement keeps the same length.
+    const tail = previous.slice(-8);
+    return previous.slice(0, -8) + (tail === tail.toUpperCase() ? tail.toLowerCase() : tail.toUpperCase());
   }
   return previous + filler.repeat(Math.ceil(length / filler.length)).slice(previous.length, length);
 }

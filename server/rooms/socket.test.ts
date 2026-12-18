@@ -53,6 +53,10 @@ test("watching and rejoining a full room preserve both seats and the hidden subm
   await b.next("state");
   const playing = await b.next("state");
   const deadline = playing.room.game!.rounds[0].turns[0].deadline;
+  // Even a client that includes draft text must not leak it in the opponent's WebSocket frames.
+  const edit = { type: "typing", deadline, length: 6, text: "Geheim" } as const;
+  a.send(edit);
+  assert.deepEqual(await b.next("typing"), { type: "typing", deadline, length: 6 });
   b.ws.close();
   while (!(await a.next("state")).offline.includes("B")) continue;
   a.send({ type: "prompt", text: "Noch geheim", deadline });

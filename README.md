@@ -24,7 +24,7 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 
 ## How a turn works
 
-While a player types, the other chat shows the length as a changing mix of x and X. Equal-length edits change the mask too. Only the character count travels over the socket during normal typing. Spectators receive no typing updates. Spion still reveals the actual text for that turn.
+While a player types, the opponent sees blurred placeholder text that grows, shrinks and changes with edits. The browser generates the placeholder from the character count alone. Removing the blur only reveals the placeholder. Spectators receive no typing updates. Spion still reveals the actual text for that turn.
 
 Each player can submit once. Except for Spion, prompts stay hidden until each player has submitted or reached their own deadline. It then runs the submitted requests in parallel. Players and the judge see the challenge. Builders receive only their own prompt history, previous working HTML and generic technical instructions. Players must describe what to build. A missed submission skips generation. Both agents share a 45-second clock and each gets up to 6,000 output tokens, including one possible retry. GPT-6 builds use low reasoning effort. A permanent error or an interrupted generation with unknown remaining budget ends that attempt. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
 

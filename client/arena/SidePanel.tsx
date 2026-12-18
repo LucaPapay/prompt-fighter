@@ -130,7 +130,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           ) : maskedText && (
             <Message from="user" aria-live="off">
               <MessageContent>
-                <p aria-hidden="true" className="wrap-anywhere">{maskedText}</p>
+                <p aria-hidden="true" className="wrap-anywhere whitespace-pre-wrap blur-[4px] select-none">{maskedText}</p>
                 <Badge variant="outline">{submitted ? "Abgegeben" : expired ? "Zeit abgelaufen" : "Verdeckt"} · {maskedText.length} Zeichen</Badge>
               </MessageContent>
             </Message>
