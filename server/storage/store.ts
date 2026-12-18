@@ -56,7 +56,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     WHERE entries.agent_reply IS NULL
   `);
   const saveVerdict = db.prepare(`
-    INSERT INTO verdicts (game_id, round_number, winner_side, reason) VALUES (?, ?, ?, ?)
+    INSERT INTO verdicts (game_id, round_number, winner_side, reason, feedback) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number) DO NOTHING
   `);
 
@@ -84,9 +84,8 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
         }
       }
       if (round.verdict) {
-        const { winnerSide, reason, promptFeedback } = round.verdict;
-        const review = promptFeedback ? ` Prompts A: ${promptFeedback.A} Prompts B: ${promptFeedback.B}` : "";
-        saveVerdict.run(id, round.number, winnerSide, reason + review);
+        const { winnerSide, reason, appFeedback, promptFeedback } = round.verdict;
+        saveVerdict.run(id, round.number, winnerSide, reason, JSON.stringify({ appFeedback, promptFeedback }));
       }
     }
     return { game, id };
@@ -143,7 +142,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   `);
   const replayGame = db.prepare(`
     SELECT t.round_number AS round, t.turn_number AS turn, r.task_title AS title, r.task_description AS description, t.extra_requirement AS requirement,
-      v.winner_side AS winner, v.reason, a.prompt AS promptA, b.prompt AS promptB, a.html AS htmlA, b.html AS htmlB
+      v.winner_side AS winner, v.reason, v.feedback, a.prompt AS promptA, b.prompt AS promptB, a.html AS htmlA, b.html AS htmlB
     FROM games g JOIN rounds r ON r.game_id = g.id
     JOIN turns t USING (game_id, round_number)
     JOIN verdicts v USING (game_id, round_number)
@@ -158,7 +157,13 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   }
 
   function replay(hash: string, gameId: number) {
-    return replayGame.all(hash, gameId) as ReplayTurn[];
+    const rows = replayGame.all(hash, gameId) as (Omit<ReplayTurn, "appFeedback" | "promptFeedback"> & { feedback: string | null })[];
+    return rows.map(({ feedback, ...turn }): ReplayTurn => {
+      if (feedback !== null) return { ...turn, ...JSON.parse(feedback) };
+      // Older matches stored both prompt comments at the end of the winning reason.
+      const legacy = /^(.*?) Prompts A: (.+) Prompts B: (.+)$/s.exec(turn.reason);
+      return legacy ? { ...turn, reason: legacy[1], promptFeedback: { A: legacy[2], B: legacy[3] } } : turn;
+    });
   }
 
   return { startRoom, history, finishedGames, replay, close: () => db.close() };

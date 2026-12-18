@@ -15,6 +15,8 @@ const comparison = z.object({
   secondComplete: z.boolean(),
   originality: preference,
   promptQuality: preference,
+  firstAppFeedback: z.string().trim().min(1),
+  secondAppFeedback: z.string().trim().min(1),
   firstFeedback: z.string().trim().min(1),
   secondFeedback: z.string().trim().min(1),
   execution: z.enum(["first", "second"]),
@@ -73,6 +75,8 @@ export async function judge(model: LanguageModel | undefined, { task, constraint
     "Otherwise compare two equally important criteria. Originality measures creative, working integration of the brief and extra challenges.",
     "Prompt quality measures how clearly and inventively each player directed the agent and refined the build over the three turns.",
     "Reward specific ideas and effective corrections, never sheer length, copying the brief or luck from the builder.",
+    "In firstAppFeedback and secondAppFeedback, critique each final app independently in German. Give a concrete observation about a visible feature or interaction and one specific improvement in at most two short sentences.",
+    "Ground app feedback in the HTML and available images. Do not discuss prompts, invent test results or address players informally.",
     "Give each side one short German sentence of actionable feedback on its own prompts in firstFeedback and secondFeedback. No names, labels or verbatim quotes.",
     "Prefer a surprising, coherent working mechanism over obvious add-ons, conventional controls, ornamental polish or extra unrelated features.",
     "Give no originality credit for promises, dead controls, decorative changes alone, or a gimmick that breaks the task.",
@@ -101,9 +105,12 @@ export async function judge(model: LanguageModel | undefined, { task, constraint
       : promptQuality === "equal" || promptQuality === originality ? originality : "equal";
     const winner = firstComplete !== secondComplete ? (firstComplete ? "first" : "second")
       : creativeWinner === "equal" ? execution : creativeWinner;
-    const promptFeedback = first === "A"
-      ? { A: output.firstFeedback, B: output.secondFeedback }
-      : { A: output.secondFeedback, B: output.firstFeedback };
-    return { winnerSide: winner === "first" ? first : second, reason: winningReason(output.reason), promptFeedback };
+    const bySide = (one: string, two: string) => first === "A" ? { A: one, B: two } : { A: two, B: one };
+    return {
+      winnerSide: winner === "first" ? first : second,
+      reason: winningReason(output.reason),
+      appFeedback: bySide(output.firstAppFeedback, output.secondAppFeedback),
+      promptFeedback: bySide(output.firstFeedback, output.secondFeedback),
+    };
   }, onPause);
 }

@@ -82,6 +82,9 @@ test("both profiles can revisit a completed match without exposing a private rem
   const id = Number(store.history(session.id)[0].game_id);
   assert.deepEqual(store.replay("ada", id), []);
   winRound(room.game);
+  const review = room.game.rounds[0].verdict!;
+  review.appFeedback = { A: "Fahrstuhl funktioniert.", B: "Keine App." };
+  review.promptFeedback = { A: "Klares Ziel.", B: "Keine Abgabe." };
   startNextRound(room.game, secondTask);
   winRound(room.game);
   session.save(room);
@@ -96,6 +99,10 @@ test("both profiles can revisit a completed match without exposing a private rem
   assert.deepEqual(turns, store.replay("ben", id));
   assert.deepEqual(turns.map((t) => [t.round, t.turn]), [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]);
   assert.deepEqual(turns.slice(0, 3).map((t) => t.requirement), [null, "Eine Abkürzung", "Ein Umweg"]);
+  assert.equal(turns[2].reason, "Einzige Lösung.");
+  assert.equal(turns[2].appFeedback?.A, "Fahrstuhl funktioniert.");
+  assert.equal(turns[2].promptFeedback?.B, "Keine Abgabe.");
+  assert.equal(turns[3].appFeedback, undefined);
   assert.equal(turns[0].promptA, "Zum 10. Stock");
   assert.equal(turns[0].htmlA, "<p>10. Stock</p>");
   assert.equal(turns[1].promptA, null);

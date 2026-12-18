@@ -1,4 +1,4 @@
-import type { Side } from "./game.ts";
+import type { Side, Verdict } from "./game.ts";
 
 export type GameSummary = {
   id: number;
@@ -9,14 +9,13 @@ export type GameSummary = {
   scoreB: number;
 };
 
-export type ReplayTurn = {
+export type ReplayTurn = Pick<Verdict, "reason" | "appFeedback" | "promptFeedback"> & {
   round: number;
   turn: number;
   title: string;
   description: string;
   requirement: string | null;
   winner: Side;
-  reason: string;
   promptA: string | null;
   promptB: string | null;
   htmlA: string | null;

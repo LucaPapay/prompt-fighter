@@ -11,7 +11,7 @@ import { requestModel } from "./request.ts";
 
 const [task, otherTask] = tasksById.values();
 const prompts = { A: ["Blau"], B: ["Rot"] };
-const feedback = { promptQuality: "equal", firstFeedback: "Konkrete Idee.", secondFeedback: "Zu vage." };
+const feedback = { firstAppFeedback: "Lesbar.", secondAppFeedback: "Zu klein.", promptQuality: "equal", firstFeedback: "Konkrete Idee.", secondFeedback: "Zu vage." };
 const signal = new AbortController().signal;
 
 const finish = {

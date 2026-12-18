@@ -4,6 +4,9 @@ import { type GameSummary, versionAt } from "../../shared/replay";
 import { sandboxDocument } from "../../shared/preview";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
+import { JuryFeedback } from "../arena/JuryFeedback";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,20 +22,21 @@ export function GameHistory({ games, replay, error, send }: {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [round, setRound] = useState(1);
-  const [turn, setTurn] = useState(1);
+  const [selectedTurn, setSelectedTurn] = useState<number>();
   const game = games?.find((g) => g.id === selected) ?? games?.[0];
   const gameId = game?.id;
 
   useEffect(() => {
     if (!open || gameId === undefined) return;
     setRound(1);
-    setTurn(1);
+    setSelectedTurn(undefined);
     send({ type: "history", gameId });
   }, [open, gameId, send]);
 
   const turns = replay?.gameId === gameId ? replay?.turns : undefined;
   const inRound = turns?.filter((t) => t.round === round);
-  const current = inRound?.find((t) => t.turn === turn);
+  const lastTurn = inRound?.at(-1)?.turn;
+  const current = inRound?.find((t) => t.turn === (selectedTurn ?? lastTurn));
 
   return (
     <Dialog open={open} onOpenChange={(value) => {
@@ -46,13 +50,14 @@ export function GameHistory({ games, replay, error, send }: {
       <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-[94vw]">
         <DialogHeader>
           <DialogTitle>Spielverlauf</DialogTitle>
-          <DialogDescription>Abgeschlossene Duelle aus diesem Browser. Die Vorschauen verwenden die gespeicherten Versionen.</DialogDescription>
+          <DialogDescription>Pro Runde gibt es eine neue Aufgabe. Jeder Zug zeigt die damaligen Prompts und beide Apps.</DialogDescription>
         </DialogHeader>
         {error ? <p role="alert">{error}</p> : !games ? <p>Verlauf wird geladen …</p> : !game ? (
           <p>Noch keine abgeschlossenen Duelle.</p>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
+              <Label>Duell</Label>
               <Select value={String(game.id)} onValueChange={(id) => setSelected(Number(id))}>
                 <SelectTrigger aria-label="Duell"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -61,24 +66,49 @@ export function GameHistory({ games, replay, error, send }: {
                   </SelectItem>)}
                 </SelectContent>
               </Select>
-              {turns?.filter((t) => t.turn === 1).map((t) => (
-                <Button key={t.round} variant={round === t.round ? "default" : "outline"} aria-pressed={round === t.round}
-                  onClick={() => { setRound(t.round); setTurn(1); }}>Runde {t.round}</Button>
-              ))}
-              {inRound?.map((t) => (
-                <Button key={t.turn} variant={turn === t.turn ? "default" : "outline"} aria-pressed={turn === t.turn}
-                  onClick={() => setTurn(t.turn)}>Zug {t.turn}</Button>
-              ))}
             </div>
             {!current ? <p>Duell wird geladen …</p> : (
               <>
-                <div className="grid gap-1">
-                  <Label>{current.title}</Label>
+                <div className="grid gap-2">
+                  <div role="group" aria-label="Runde und Aufgabe" className="flex flex-wrap gap-2">
+                    {turns?.filter((t) => t.turn === 1).map((t) => (
+                      <Button key={t.round} variant={round === t.round ? "default" : "outline"} aria-pressed={round === t.round}
+                        onClick={() => { setRound(t.round); setSelectedTurn(undefined); }}>
+                        Runde {t.round} · {t.title}
+                      </Button>
+                    ))}
+                  </div>
                   <p>{current.description}</p>
-                  {inRound?.map((t) => t.turn <= turn && t.requirement && (
+                  {inRound?.map((t) => t.turn <= current.turn && t.requirement && (
                     <p key={t.turn}><Badge variant="outline">Ab Zug {t.turn}</Badge> {t.requirement}</p>
                   ))}
-                  <p><Badge>Rundensieg für {game[`name${current.winner}`]}</Badge> {current.reason}</p>
+                </div>
+                <Separator />
+                <div className="flex items-center gap-3">
+                  <Label>Versionen im Vergleich</Label>
+                  <ButtonGroup aria-label={`Zug in Runde ${round}`}>
+                    {inRound?.map((t) => (
+                      <Button key={t.turn} size="sm" variant={current.turn === t.turn ? "default" : "outline"}
+                        aria-pressed={current.turn === t.turn} onClick={() => setSelectedTurn(t.turn)}>
+                        Zug {t.turn}{t.turn === lastTurn && " · Endstand"}
+                      </Button>
+                    ))}
+                  </ButtonGroup>
+                  {current.turn === lastTurn && (
+                    <div className="ml-auto flex items-center gap-3">
+                      <Badge>Rundensieg für {game[`name${current.winner}`]}</Badge>
+                      <Dialog>
+                        <DialogTrigger asChild><Button variant="outline" size="sm">Jury-Feedback</Button></DialogTrigger>
+                        <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-3xl">
+                          <DialogHeader>
+                            <DialogTitle>Runde {round} · {current.title}</DialogTitle>
+                            <DialogDescription>Rundensieg für {game[`name${current.winner}`]} nach Zug {current.turn}</DialogDescription>
+                          </DialogHeader>
+                          <JuryFeedback result={current} name={(side) => game[`name${side}`]} />
+                        </DialogContent>
+                      </Dialog>
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   {(["A", "B"] as const).map((side) => {
@@ -86,16 +116,16 @@ export function GameHistory({ games, replay, error, send }: {
                     const version = versionAt(turns!, current, side);
                     const html = version?.[`html${side}`];
                     return (
-                      <section key={side} className="grid min-w-0 grid-rows-[auto_7rem_48vh] gap-2">
+                      <section key={side} className="grid min-w-0 grid-rows-[auto_4rem_46vh] gap-2">
                         <Label>{side} · {game[`name${side}`]}
-                          {version && <Badge variant="outline">Version aus Zug {version.turn}</Badge>}
+                          {version && version.turn !== current.turn && <Badge variant="outline">Unverändert seit Zug {version.turn}</Badge>}
                         </Label>
                         <div className="overflow-auto">
                           <Message from="user"><MessageContent><p className="whitespace-pre-wrap wrap-anywhere">{prompt ?? "Keine Abgabe"}</p></MessageContent></Message>
                         </div>
                         {html ? (
-                          <WebPreview key={`${game.id}-${round}-${turn}`} data-crit-surface>
-                            <WebPreviewBody title={`Vorschau ${side}`} srcDoc={sandboxDocument(html)} referrerPolicy="no-referrer" />
+                          <WebPreview key={`${game.id}-${round}-${current.turn}`} data-crit-surface>
+                            <WebPreviewBody title={`Runde ${round} · Zug ${current.turn} · ${game[`name${side}`]}`} srcDoc={sandboxDocument(html)} referrerPolicy="no-referrer" />
                           </WebPreview>
                         ) : <p>Noch keine Version vorhanden.</p>}
                       </section>

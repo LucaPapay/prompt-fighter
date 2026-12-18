@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
+import { JuryFeedback } from "./JuryFeedback";
 import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -98,37 +99,39 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       )}
 
       {!galleryTitles && (
-        <Card className="flex-row items-center gap-3 px-4 py-2">
-          <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
-          <div className="min-w-0 flex-1">
-            <CardTitle id="task">{state.task?.title}</CardTitle>
-            {turn.constraint ? (
-              <p className="flex items-baseline gap-2 text-sm font-medium">
-                <Badge>Neu in Zug {turn.number}</Badge>{turn.constraint}
-              </p>
-            ) : <CardDescription>{state.task?.description}</CardDescription>}
+        <Card className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
+            <div className="min-w-0">
+              <CardTitle id="task">{state.task?.title}</CardTitle>
+              <CardDescription>{turn.constraint && (viewing || turn.revealed)
+                ? <><Badge variant="outline">Ab Zug {turn.number}</Badge> {turn.constraint}</>
+                : state.task?.description}</CardDescription>
+            </div>
           </div>
           {wheel && !spinning && !turn.revealed && (
-            <div className="max-w-72">
+            <div className="max-w-80 text-center">
               <Badge variant="outline">{wheel.rule}</Badge>
               <CardDescription>{rules[wheel.rule]}</CardDescription>
             </div>
           )}
-          <Dialog key={turn.deadline}>
-            <DialogTrigger asChild><Button variant="outline" size="sm">Details</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Runde {round.number} · {state.task?.title}</DialogTitle>
-                <DialogDescription>{state.task?.description}</DialogDescription>
-              </DialogHeader>
-              {round.turns.map((past) => past.constraint && (
-                <CardDescription key={past.number}><Badge variant="outline">Zug {past.number}</Badge> {past.constraint}</CardDescription>
-              ))}
-              {wheel && <CardDescription>{rules[wheel.rule]} Bei Gleichstand zählt die erste gültige Abgabe.</CardDescription>}
-              <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
-            </DialogContent>
-          </Dialog>
-          {menu}
+          <div className="col-start-3 flex items-center justify-self-end gap-3">
+            <Dialog key={turn.deadline}>
+              <DialogTrigger asChild><Button variant="outline" size="sm">Details</Button></DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Runde {round.number} · {state.task?.title}</DialogTitle>
+                  <DialogDescription>{state.task?.description}</DialogDescription>
+                </DialogHeader>
+                {round.turns.map((past) => past.constraint && (
+                  <CardDescription key={past.number}><Badge variant="outline">Zug {past.number}</Badge> {past.constraint}</CardDescription>
+                ))}
+                {wheel && <CardDescription>{rules[wheel.rule]} Bei Gleichstand zählt die erste gültige Abgabe.</CardDescription>}
+                <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
+              </DialogContent>
+            </Dialog>
+            {menu}
+          </div>
         </Card>
       )}
 
@@ -160,19 +163,16 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           </Badge>
           <CardDescription className="flex-1" aria-live="polite">{verdict.reason}</CardDescription>
           <Dialog key={turn.deadline}>
-            <DialogTrigger asChild><Button variant="outline" size="sm">Jury & Prompts</Button></DialogTrigger>
-            <DialogContent className="max-h-[80vh] overflow-y-auto">
+            <DialogTrigger asChild><Button variant="outline" size="sm">Jury-Feedback</Button></DialogTrigger>
+            <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-3xl">
               <DialogHeader>
                 <DialogTitle>Juryurteil</DialogTitle>
-                <DialogDescription>Runden und Prompt-Feedback</DialogDescription>
+                <DialogDescription>Bewertung der fertigen Apps und der Prompts pro Runde.</DialogDescription>
               </DialogHeader>
-              {game.rounds.map(({ number, verdict: result }) => result && (
+              {game.rounds.toReversed().map(({ number, verdict: result }) => result && (
                 <div key={number} className="grid gap-2">
                   <CardTitle>Runde {number} · {player(result.winnerSide)?.name} gewinnt</CardTitle>
-                  <CardDescription>{result.reason}</CardDescription>
-                  {result.promptFeedback && sides.map((side) => (
-                    <CardDescription key={side}><Badge variant="outline">{player(side)?.name}</Badge> {result.promptFeedback?.[side]}</CardDescription>
-                  ))}
+                  <JuryFeedback result={result} name={(side) => player(side)?.name ?? side} />
                 </div>
               ))}
             </DialogContent>
@@ -213,7 +213,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           <Alert>
             <Megaphone />
             <AlertTitle>Game Master · neu in Zug {turn.number}</AlertTitle>
-            <AlertDescription>{turn.constraint} Bau das in deinen Prompt ein.</AlertDescription>
+            <AlertDescription>{turn.constraint}</AlertDescription>
           </Alert>
         )}
         <PromptInput onSubmit={({ text }) => submit(text)}>

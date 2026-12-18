@@ -65,6 +65,7 @@ export async function nextConstraint(model: LanguageModel | undefined, brief: Br
     "Make the premise funny at a glance. Never give away the punchline or dictate the control or implementation. Avoid routine validation, resets or settings.",
     "No cosmetic-only changes, external services, storage, network, or game rule changes.",
     "Write one short, playful German client request, at most 120 characters, plain text, no headings. Use first person or formal German.",
+    "Describe only the requested app behavior. Never tell players what to write or add to their prompts.",
     "Check the proposed behavior against each HTML. Set alreadyInAny if any build already implements it. Prefer a new idea absent from all.",
   ].join("\n");
 
