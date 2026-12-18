@@ -2,13 +2,14 @@ import { useEffect } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { affected } from "../../shared/items";
 import { items, type Entry, type Player, type Round, type Side, type Turn } from "../../shared/game";
-import type { Draft, Snapshot } from "../../shared/messages";
+import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { currentDraft, isBuilding } from "../preview/preview";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
+import { Inventory } from "./Inventory";
 import { PlayerCard } from "@/components/player-card";
 import { Badge } from "@/components/ui/badge";
 
@@ -41,7 +42,7 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, roomSubmitted, now, send }: {
   side: Side;
   wins: number;
   me: Snapshot["side"];
@@ -53,6 +54,9 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   submitted: boolean;
   expired: boolean;
   spiedText?: string;
+  roomSubmitted: Snapshot["room"]["submitted"];
+  now: number;
+  send: (command: Command) => void;
 }) {
   const building = isBuilding(turn, side);
   const draft = currentDraft(turn, drafts, side);
@@ -62,7 +66,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
-    <section aria-label={`Spieler ${side}`} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3">
+    <section aria-label={`Spieler ${side}`} className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3">
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
         <div className="flex max-w-2/3 flex-wrap justify-end gap-1">
@@ -73,6 +77,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           <Badge variant="outline">{wins} {wins === 1 ? "Sieg" : "Siege"}</Badge>
         </div>
       </PlayerCard>
+      {player && <Inventory key={turn.deadline} player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send} />}
 
       <WebPreview>
         <WebPreviewBody srcDoc={preview ?? ""} title={`Vorschau ${side}`} referrerPolicy="no-referrer" />

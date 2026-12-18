@@ -19,12 +19,9 @@ export function startGame(room: Room, taskId: string, now = Date.now()): void {
   room.game = createGame(taskId, now);
 }
 
-/** Hide inventories, sabotage text and unspied prompts from other seats and viewers. */
+/** Hide sabotage text and unspied prompts from other seats and viewers. Inventories are public. */
 export function roomForPlayer(room: Room, side: Snapshot["side"]) {
   const snapshot = structuredClone(room);
-  for (const player of snapshot.players) {
-    if (player && player.side !== side) player.inventory = [];
-  }
   const round = snapshot.game?.rounds.at(-1);
   const turn = round?.turns.at(-1);
   // Clients use the presence of HTML to distinguish settled builds from drafts.

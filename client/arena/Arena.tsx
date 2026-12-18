@@ -3,7 +3,6 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
-import { Inventory } from "./Inventory";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -94,14 +93,11 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         )}
       </Card>
 
-      {!turn.revealed && !viewing && (
-        <Inventory key={turn.deadline} player={player(me)!} round={round} submitted={room.submitted} now={serverNow} send={send} />
-      )}
-
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
         {sides.map((side) => (
           <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
             preview={previewDocument(round, turn, drafts, side)}
+            roomSubmitted={room.submitted} now={serverNow} send={send}
             spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
               ? turn.entries[side].prompt ?? spyText : undefined}
             expired={remaining(side) === 0} submitted={room.submitted[side]} />
