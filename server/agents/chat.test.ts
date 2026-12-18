@@ -227,6 +227,7 @@ test("rewind builds on the first version without erasing the second from the cha
   const result = await build(model, round.turns, "A", signal, () => {});
   assert.match(result.html, /<p>Original<\/p><button>Go<\/button>/);
   assert.doesNotMatch(result.html, /Replacement/);
+  assert.equal(model.doStreamCalls[0].maxOutputTokens, 15_000);
   const request = JSON.stringify(model.doStreamCalls[0].prompt);
   assert.match(request, /<p>Original/);
   assert.match(request, /Add buttons/);

@@ -216,7 +216,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       const entry = player.entries.at(-1)!;
       if (!entry.prompt) return;
       try {
-        const result = await buildEntries(model, player.entries, budget, (reply, html) => {
+        const result = await buildEntries(model, player.entries, turn, budget, (reply, html) => {
           if (!players.includes(player) || signal.aborted) return;
           player.draft = { reply, html };
           player.send(snapshot(player));

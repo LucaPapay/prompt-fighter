@@ -6,6 +6,8 @@ import { affected } from "../../shared/items.ts";
 import { demoBuild } from "./demo.ts";
 import { requestModel } from "./request.ts";
 
+const outputTokensByTurn = [6_000, 10_000, 15_000];
+
 type BuildEntry = Pick<Entry, "prompt" | "agentReply" | "html">;
 
 function chatHistory(history: BuildEntry[], live: boolean) {
@@ -138,10 +140,11 @@ export async function build(model: LanguageModel | undefined, turns: Turn[], sid
   const current = turns.at(-1)!;
   // Rewind branches from turn one without erasing turn two from the chat or storage.
   const history = affected(current, side, "Zurückspulen") ? [turns[0], current] : turns;
-  return buildEntries(model, history.map((turn) => turn.entries[side]), signal, update);
+  return buildEntries(model, history.map((turn) => turn.entries[side]), current.number, signal, update);
 }
 
-export async function buildEntries(model: LanguageModel | undefined, history: BuildEntry[], signal: AbortSignal, update: Update) {
+export async function buildEntries(model: LanguageModel | undefined, history: BuildEntry[], turnNumber: number,
+  signal: AbortSignal, update: Update) {
   const { messages, base } = chatHistory(history, !!model);
   if (!model) {
     const prompts = messages.filter((m) => m.role === "user").map((m) => m.content);
@@ -149,7 +152,9 @@ export async function buildEntries(model: LanguageModel | undefined, history: Bu
   }
 
   const schema: z.ZodType<Page | Revision> = base ? editSchema : documentSchema;
-  let remainingTokens = 6000;
+  // Rewinding changes the source history, never the current turn's allowance.
+  let remainingTokens = outputTokensByTurn[turnNumber - 1];
+  if (remainingTokens === undefined) throw new Error("Missing token budget for turn " + turnNumber);
   const isGpt6 = typeof model !== "string" && model.modelId.startsWith("gpt-6");
   return requestModel(signal, 45_000, async (attempt, retry) => {
     if (remainingTokens <= 0) throw new Error("Turn token budget exhausted");
@@ -168,7 +173,7 @@ export async function buildEntries(model: LanguageModel | undefined, history: Bu
       onChunk: ({ chunk }) => {
         if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") remainingTokens = 0;
       },
-      providerOptions: { openai: { store: false, ...(isGpt6 && { reasoningEffort: "medium" }) } },
+      providerOptions: { openai: { store: false, ...(isGpt6 && { reasoningEffort: "low" }) } },
       onError: ({ error }) => { streamError = error; },
     });
 

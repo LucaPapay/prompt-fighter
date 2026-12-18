@@ -33,7 +33,9 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
   joinRoom(room, "Ben");
   const messages: ServerMessage[] = [];
   const builder = new MockLanguageModelV4({
-    doStream: async ({ prompt }) => {
+    modelId: "gpt-6-luna",
+    doStream: async ({ prompt, maxOutputTokens }) => {
+      const spent = Math.min(maxOutputTokens ?? 5500, 5500);
       const input = JSON.stringify(prompt.at(-1));
       const body = input.includes("Blue") ? "<p>Blue</p>" : "<p>Red</p>";
       const javascript = input.includes("Broken") ? "function (" : "";
@@ -49,7 +51,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
             { type: "text-start", id: "1" },
             { type: "text-delta", id: "1", delta: JSON.stringify(result) },
             { type: "text-end", id: "1" },
-            { type: "finish", ...finish, usage: { ...finish.usage, outputTokens: { total: 5500, text: 5500, reasoning: 0 } } },
+            { type: "finish", ...finish, usage: { ...finish.usage, outputTokens: { total: spent, text: spent, reasoning: 0 } } },
           ],
         }),
       };
@@ -571,7 +573,7 @@ test("sabotage cannot change the short prompt contest", async (t) => {
 });
 
 test("power-up changes only the next build for its owner across a round boundary", async (t) => {
-  const { duel, submit, use, advance, powerModel, current, history } = play(t);
+  const { duel, submit, use, advance, powerModel, builder, current, history } = play(t);
   await advance(60_000);
   await advance(wheelMs + 60_000);
   await advance(wheelMs);
@@ -581,6 +583,7 @@ test("power-up changes only the next build for its owner across a round boundary
   await advance(60_000);
   await advance(30_000);
   assert.equal(powerModel.doStreamCalls.length, 0);
+  assert.equal(builder.doStreamCalls[0].maxOutputTokens, 15_000);
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
   assert.equal(current().entries.A.poweredUp, true);
@@ -593,17 +596,18 @@ test("power-up changes only the next build for its owner across a round boundary
   submit("B", "Red");
   await advance(100);
   assert.equal(powerModel.doStreamCalls.length, 1);
+  assert.equal(powerModel.doStreamCalls[0].maxOutputTokens, 6_000);
   assert.match(JSON.stringify(powerModel.doStreamCalls[0].prompt), /Blue/);
   assert.equal(history().filter((row) => row.powered_up).length, 1);
 });
 
-test("a retry shares the current build budget but leaves both players a full budget for the next turn", async (t) => {
+test("both builders get the larger budget each turn even after a retry spent the previous allowance", async (t) => {
   const { submit, advance, builder } = play(t);
   submit("A", "Broken");
   submit("B", "Red");
   await advance(100);
   await advance(500);
-  assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6000, 6000, 500]);
+  assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6_000, 6_000, 500]);
   await advance(wheelMs);
   submit("A", "Blue");
   submit("B", "Blue");
@@ -612,7 +616,8 @@ test("a retry shares the current build budget but leaves both players a full bud
   submit("A", "Blue");
   submit("B", "Blue");
   await advance(0);
-  assert.deepEqual(builder.doStreamCalls.slice(3).map((call) => call.maxOutputTokens), [6000, 6000, 6000, 6000]);
+  assert.deepEqual(builder.doStreamCalls.slice(3).map((call) => call.maxOutputTokens), [10_000, 10_000, 15_000, 15_000]);
+  for (const call of builder.doStreamCalls) assert.equal(call.providerOptions?.openai?.reasoningEffort, "low");
 });
 
 test("the common build deadline ends a retry without delaying the next turn", async (t) => {
