@@ -1,14 +1,14 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
-import { maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
-import { playtestMs, turnBreakMs } from "../../shared/timing.ts";
+import { forbiddenWord, maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
+import { playtestMs } from "../../shared/timing.ts";
 import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import type { Capture } from "../jury/screenshots.ts";
 import { judge, type Submissions } from "../jury/judge.ts";
-import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, roundBrief, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
+import { recordBuild, recordVerdict, revealAt, revealPrompts, roundBrief, startNextRound, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { challengeWinner, spinWheel } from "../rounds/wheel.ts";
 import type { RoomStore } from "../storage/store.ts";
@@ -20,8 +20,6 @@ const intermissionMs = 30_000;
 export type Send = (message: ServerMessage) => void;
 
 type DuelOptions = {
-  /** Testing time between turns. Tests pass 0. */
-  breakMs?: number;
   model?: LanguageModel;
   judgeModel?: LanguageModel;
   capture?: Capture;
@@ -209,7 +207,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     const round = game.rounds.at(-1)!;
     // Start both agents on the same clock, including any retry. The jury is independent.
     const buildSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
-    await Promise.all(jobs.map(async ({ side }) => {
+    await Promise.all(jobs.map(async ({ side, prompt }) => {
       function update(reply: string, html?: string, progress?: string) {
         const draft: Draft = { type: "draft", side, deadline: turn.deadline, reply, html, progress };
         drafts.set(side, draft);
@@ -219,13 +217,11 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       let result;
       try {
         const agent = turn.entries[side].poweredUp ? powerModel : model;
-        result = await build(agent, round.turns, side, buildSignal, update);
+        result = await build(agent, prompt, buildSignal, update);
       } catch (error) {
         if (signal.aborted) return;
         console.warn("Build failed", side, error instanceof Error ? error.name : "Unknown error");
-        const reply = latestHtml(round, side)
-          ? "Die Erstellung ist fehlgeschlagen. Die letzte Version bleibt erhalten."
-          : "Die Erstellung ist fehlgeschlagen. Es liegt noch keine Version vor.";
+        const reply = "Die Erstellung ist fehlgeschlagen. Es liegt keine Version vor.";
         update(reply);
         result = { reply, html: undefined };
       }
@@ -235,30 +231,23 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       broadcast();
     }));
     if (signal.aborted) return;
-    if (turn.number < 3) {
-      await testingTime(options.breakMs ?? turnBreakMs);
-      if (signal.aborted) return;
-      startNextTurn(round);
-      scheduleTurn();
-    } else {
-      const brief = roundBrief(round);
-      // The jury runs during the playtest. Only the reveal waits for both to finish.
-      const testing = brief.a || brief.b ? testingTime(playtestMs) : Promise.resolve();
-      const verdict = await judge(judgeModel, { ...brief, prompts, capture: options.capture }, signal, (seconds) => {
-        const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
-        notifyAll({ type: "error", message });
-      });
-      if (signal.aborted) return;
-      await testing;
-      if (signal.aborted) return;
-      recordVerdict(game, round.number, verdict);
-      if (game.status === "between-rounds") {
-        nextRoundAt = Date.now() + intermissionMs;
-        timer = setTimeout(() => {
-          beginRound();
-          broadcast();
-        }, intermissionMs);
-      }
+    const brief = roundBrief(round);
+    // The jury runs during the playtest. Only the reveal waits for both to finish.
+    const testing = brief.a || brief.b ? testingTime(playtestMs) : Promise.resolve();
+    const verdict = await judge(judgeModel, { ...brief, prompts, capture: options.capture }, signal, (seconds) => {
+      const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
+      notifyAll({ type: "error", message });
+    });
+    if (signal.aborted) return;
+    await testing;
+    if (signal.aborted) return;
+    recordVerdict(game, round.number, verdict);
+    if (game.status === "between-rounds") {
+      nextRoundAt = Date.now() + intermissionMs;
+      timer = setTimeout(() => {
+        beginRound();
+        broadcast();
+      }, intermissionMs);
     }
     broadcast();
   }
@@ -318,7 +307,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     const turn = round?.turns.at(-1);
     const error = (message: string) => seats.get(side)!({ type: "error", message });
     if (!round || !turn || turn.revealed || turn.deadline !== command.deadline) {
-      if (command.type !== "typing") error("Dieser Zug ist nicht mehr offen.");
+      if (command.type !== "typing") error("Die Abgabe ist bereits geschlossen.");
       return;
     }
 
@@ -338,10 +327,10 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     }
 
     if (command.type === "prompt") {
-      if (typeof command.text !== "string" || command.text.length > maxPromptLength
-        || !submitPrompt(turn, side, command.text.trim(), now)) {
-        return error("Dieser Prompt konnte nicht abgegeben werden.");
-      }
+      if (typeof command.text !== "string" || command.text.length > maxPromptLength) return error("Ungültiger Prompt.");
+      const blocked = turn.wheel?.rule === "Tabu" && forbiddenWord(round.taskId, command.text);
+      if (blocked) return error(`„${blocked}“ ist in dieser Runde tabu.`);
+      if (!submitPrompt(turn, side, command.text.trim(), now)) return error("Dieser Prompt konnte nicht abgegeben werden.");
       const length = turn.entries[side].prompt!.length;
       if (!affected(turn, side, "Spion") && typing.get(side)?.length !== length && now < revealAt(turn)) {
         shareLength(side, turn.deadline, length);

@@ -1,9 +1,6 @@
-import type { Game, Round, Side, Task, Turn, Verdict } from "../../shared/game.ts";
+import { winsToFinish, type Game, type Round, type Side, type Task, type Turn, type Verdict } from "../../shared/game.ts";
 import { deadlineFor, target } from "../../shared/items.ts";
 import { tasksById } from "./tasks.ts";
-
-const turnsPerRound = 3;
-const winsToFinish = 2;
 
 function newTurn(number: number, now: number): Turn {
   return {
@@ -77,7 +74,6 @@ export function recordBuild(turn: Turn, side: Side, agentReply: string, html: st
     throw new Error("No pending build for this seat");
   }
   entry.agentReply = agentReply;
-  // A failed attempt settles the turn without replacing the last working page.
   if (html !== undefined) entry.html = html;
 }
 
@@ -101,17 +97,10 @@ function isComplete(turn: Turn): boolean {
   );
 }
 
-export function startNextTurn(round: Round, now = Date.now()): void {
-  if (round.turns.length >= turnsPerRound || !isComplete(round.turns.at(-1)!)) {
-    throw new Error("Cannot start another turn");
-  }
-  round.turns.push(newTurn(round.turns.length + 1, now));
-}
-
 export function recordVerdict(game: Game, roundNumber: number, verdict: Verdict): boolean {
   const round = game.rounds[roundNumber - 1];
   if (roundNumber !== game.currentRoundNumber || round.verdict) return false;
-  if (round.turns.length !== turnsPerRound || !round.turns.every(isComplete)) {
+  if (round.turns.length !== 1 || !isComplete(round.turns[0])) {
     throw new Error("Round is incomplete");
   }
 

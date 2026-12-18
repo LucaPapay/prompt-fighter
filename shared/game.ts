@@ -3,7 +3,10 @@ import type { Wheel } from "./wheel.ts";
 export type RoomCode = string;
 export type Side = "A" | "B";
 
-export const items = ["Spion", "Sabotage", "Zeitdruck", "Zeitpolster", "Zurückspulen", "Power-up"] as const;
+export const winsToFinish = 3;
+export const maxRounds = 2 * winsToFinish - 1;
+
+export const items = ["Spion", "Sabotage", "Zeitdruck", "Zeitpolster", "Power-up"] as const;
 export type Item = typeof items[number];
 
 export interface ItemUse {

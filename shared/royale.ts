@@ -24,7 +24,7 @@ export type RoyaleState = {
   now: number;
   deadline?: number;
   round: number;
-  turn: number;
+  champions?: { id: number; name: string }[];
   task?: Task;
   chat: Pick<RoyaleEntry, "prompt" | "agentReply">[];
   preview?: string;

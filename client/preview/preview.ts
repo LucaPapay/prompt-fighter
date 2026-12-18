@@ -1,5 +1,4 @@
 import { sandboxDocument } from "../../shared/preview";
-import { affected } from "../../shared/items";
 import type { Draft } from "../../shared/messages";
 import type { Round, Side, Turn } from "../../shared/game";
 
@@ -21,8 +20,7 @@ export function currentDraft(turn: Turn | undefined, drafts: Partial<Record<Side
  */
 export function previewDocument(round: Round | undefined, turn: Turn | undefined, drafts: Partial<Record<Side, Draft>>, side: Side) {
   const partial = currentDraft(turn, drafts, side)?.html;
-  const rewound = turn && affected(turn, side, "Zurückspulen") && (!turn.revealed || isBuilding(turn, side));
-  const base = rewound ? round?.turns[0] : round?.turns.findLast((t) => t.entries[side].html);
+  const base = round?.turns.findLast((t) => t.entries[side].html);
   const html = partial ?? base?.entries[side].html;
   if (!html) return;
   return sandboxDocument(html, !!partial);

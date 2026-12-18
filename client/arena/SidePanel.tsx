@@ -71,7 +71,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const [sabotage, setSabotage] = useState(false);
   const building = isBuilding(turn, side);
   const draft = currentDraft(turn, drafts, side);
-  const testing = turn.number === 3 && turn.revealed && !building;
+  const testing = turn.revealed && !building;
   const status = round.verdict ? (round.verdict.winnerSide === side ? "Sieg" : "Niederlage")
     : building ? draft?.progress ?? "Agent arbeitet" : testing ? (preview ? "Spielbereit" : "Keine Version") : !turn.revealed && submitted ? "Abgegeben"
     : turn.revealed ? "Wartet" : expired ? "Zeit abgelaufen" : "Schreibt";
@@ -125,8 +125,8 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             const live = past === turn && building;
             const reply = entry.agentReply || (live ? draft?.reply : undefined);
             return (
-              <div key={past.number} className="grid gap-2">
-                <ChatDivider>Zug {past.number}</ChatDivider>
+              <div key={past.deadline} className="grid gap-2">
+                <ChatDivider>Runde {round.number}</ChatDivider>
                 <Message from="user">
                   <MessageContent className="gap-0.5">
                     <p className="whitespace-pre-wrap wrap-anywhere">{entry.prompt ?? "Keine Abgabe"}</p>
@@ -137,7 +137,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
                   <Message from="assistant">
                     <MessageContent>
                       <span className="flex items-center gap-1 text-xs font-semibold text-primary"><Bot className="size-3.5" />Agent
-                        {entry.html && <Badge variant="secondary" className="ml-auto">Version {past.number}</Badge>}</span>
+                        {entry.html && <Badge variant="secondary" className="ml-auto">Fertig</Badge>}</span>
                       <Reasoning isStreaming={live} defaultOpen={false}>
                         <ReasoningTrigger getThinkingMessage={thinking} />
                         <ReasoningContent>{buildTrace(entry, draft, live)}</ReasoningContent>

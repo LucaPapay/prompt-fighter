@@ -50,7 +50,7 @@ export function GameHistory({ games, replay, error, send }: {
       <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-[94vw]">
         <DialogHeader>
           <DialogTitle>Spielverlauf</DialogTitle>
-          <DialogDescription>Pro Runde gibt es eine neue Aufgabe. Jeder Zug zeigt die damaligen Prompts und beide Apps.</DialogDescription>
+          <DialogDescription>Jede Runde zeigt die Aufgabe, beide Prompts und die fertigen Apps.</DialogDescription>
         </DialogHeader>
         {error ? <p role="alert">{error}</p> : !games ? <p>Verlauf wird geladen …</p> : !game ? (
           <p>Noch keine abgeschlossenen Duelle.</p>
@@ -79,21 +79,18 @@ export function GameHistory({ games, replay, error, send }: {
                     ))}
                   </div>
                   <p>{current.description}</p>
-                  {inRound?.map((t) => t.turn <= current.turn && t.requirement && (
-                    <p key={t.turn}><Badge variant="outline">Ab Zug {t.turn}</Badge> {t.requirement}</p>
-                  ))}
                 </div>
                 <Separator />
                 <div className="flex items-center gap-3">
                   <Label>Versionen im Vergleich</Label>
-                  <ButtonGroup aria-label={`Zug in Runde ${round}`}>
+                  {inRound && inRound.length > 1 && <ButtonGroup aria-label={`Zug in Runde ${round}`}>
                     {inRound?.map((t) => (
                       <Button key={t.turn} size="sm" variant={current.turn === t.turn ? "default" : "outline"}
                         aria-pressed={current.turn === t.turn} onClick={() => setSelectedTurn(t.turn)}>
                         Zug {t.turn}{t.turn === lastTurn && " · Endstand"}
                       </Button>
                     ))}
-                  </ButtonGroup>
+                  </ButtonGroup>}
                   {current.turn === lastTurn && (
                     <div className="ml-auto flex items-center gap-3">
                       <Badge>Rundensieg für {game[`name${current.winner}`]}</Badge>
@@ -102,7 +99,7 @@ export function GameHistory({ games, replay, error, send }: {
                         <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-3xl">
                           <DialogHeader>
                             <DialogTitle>Runde {round} · {current.title}</DialogTitle>
-                            <DialogDescription>Rundensieg für {game[`name${current.winner}`]} nach Zug {current.turn}</DialogDescription>
+                            <DialogDescription>Rundensieg für {game[`name${current.winner}`]}</DialogDescription>
                           </DialogHeader>
                           <JuryFeedback result={current} name={(side) => game[`name${side}`]} />
                         </DialogContent>
@@ -125,7 +122,7 @@ export function GameHistory({ games, replay, error, send }: {
                         </div>
                         {html ? (
                           <WebPreview key={`${game.id}-${round}-${current.turn}`} data-crit-surface>
-                            <WebPreviewBody title={`Runde ${round} · Zug ${current.turn} · ${game[`name${side}`]}`} srcDoc={sandboxDocument(html)} referrerPolicy="no-referrer" />
+                            <WebPreviewBody title={`Runde ${round} · ${game[`name${side}`]}`} srcDoc={sandboxDocument(html)} referrerPolicy="no-referrer" />
                           </WebPreview>
                         ) : <p>Noch keine Version vorhanden.</p>}
                       </section>

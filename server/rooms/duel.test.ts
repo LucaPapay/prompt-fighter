@@ -39,9 +39,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz) {
       const input = JSON.stringify(prompt.at(-1));
       const body = input.includes("Blue") ? "<p>Blue</p>" : "<p>Red</p>";
       const javascript = input.includes("Broken") ? "function (" : "";
-      const result = prompt.some((m) => m.role === "assistant")
-        ? { reply: "OK", edits: [{ section: "body", find: "", replace: body }, { section: "javascript", find: "", replace: javascript }] }
-        : { reply: "OK", body, css: "", javascript };
+      const result = { reply: "OK", body, css: "", javascript };
       return {
         stream: simulateReadableStream({
           initialDelayInMs: null,
@@ -60,7 +58,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz) {
   const powerModel = new MockLanguageModelV4({ doStream: (options) => builder.doStream(options) });
   const store = openStore(":memory:");
   const storage = store.startRoom(room);
-  const duel = createDuel(room, () => {}, { model: builder, powerModel, spin, judgeModel: jury, turnMs: 60_000, storage, breakMs: 0 });
+  const duel = createDuel(room, () => {}, { model: builder, powerModel, spin, judgeModel: jury, turnMs: 60_000, storage });
   t.after(() => {
     duel.close("A");
     store.close();
@@ -82,9 +80,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz) {
     await setImmediate();
   }
   async function finishRound(winner: Side) {
-    await advance(current().deadline - Date.now());
-    await advance(wheelMs + 60_000);
-    await advance(wheelMs);
+    await advance(current().wheel!.opensAt - Date.now());
     submit(winner, "Blue");
     await advance(60_000);
     await advance(30_000);
@@ -99,7 +95,7 @@ function play(...args: Parameters<typeof startDuel>) {
   return match;
 }
 
-test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
+test("only the second valid submission skips the countdown and the prompt stays locked after reveal", async (t) => {
   const { round, submit, messages, advance } = play(t, undefined, (opensAt) => ({ rule: "Blitzrunde", opensAt }));
   submit("A", "Blue");
   submit("B", " ");
@@ -112,34 +108,24 @@ test("only the second valid submission skips the countdown and the old timer can
   assert.match(round.turns[0].entries.B.html!, /Red/);
   await advance(wheelMs);
   submit("B", "Blue");
-  await advance(59_000);
-  assert.equal(round.turns[1].revealed, false);
-  await advance(1000);
-  assert.equal(round.turns[1].entries.A.agentReply, undefined);
-  assert.match(round.turns[1].entries.B.html!, /Blue/);
+  assert.equal(round.turns[0].entries.B.prompt, "Red");
+  assert.equal(round.turns.length, 1);
 });
 
-test("broken generated scripts leave the last good page intact while the other player advances", async (t) => {
+test("a broken script does not prevent the opponent from getting a working build", async (t) => {
   const { round, submit, advance } = play(t);
-  submit("A", "Blue");
-  submit("B", "Red");
-  await advance(100);
-  await advance(wheelMs);
   submit("A", "Broken");
   submit("B", "Blue");
   await advance(100);
   await advance(500);
-  assert.match(round.turns[1].entries.A.agentReply!, /fehlgeschlagen/);
-  assert.match(latestHtml(round, "A")!, /Blue/);
+  assert.match(round.turns[0].entries.A.agentReply!, /fehlgeschlagen/);
+  assert.equal(latestHtml(round, "A"), undefined);
   assert.match(latestHtml(round, "B")!, /Blue/);
-  assert.equal(round.turns.at(-1)!.number, 3);
 });
 
 test("an empty round has nothing to play and goes straight to the verdict", async (t) => {
   const { advance, game } = play(t);
   await advance(60_000);
-  await advance(wheelMs + 60_000);
-  await advance(wheelMs + 60_000);
   assert.equal(game.status, "between-rounds");
   assert.equal(game.scoreA + game.scoreB, 1);
 });
@@ -152,8 +138,6 @@ test("both players ready end the final test time early once the jury is done", a
     },
   });
   const { duel, game, advance, submit } = startDuel(t, jury);
-  await advance(wheelMs + 60_000);
-  await advance(wheelMs + 60_000);
   await advance(wheelMs);
   submit("A", "Blue");
   submit("B", "Red");
@@ -167,7 +151,7 @@ test("both players ready end the final test time early once the jury is done", a
   assert.ok(round.verdict);
 });
 
-test("a fast jury stays hidden for 30 seconds after the final builds and all three pairs survive the match", async (t) => {
+test("a fast jury stays hidden for 30 seconds after the final builds and all five pairs survive the match", async (t) => {
   const jury = new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
       const pair = JSON.stringify(prompt);
@@ -177,9 +161,7 @@ test("a fast jury stays hidden for 30 seconds after the final builds and all thr
     },
   });
   const { duel, game, advance, submit, messages } = startDuel(t, jury);
-  for (const winner of ["A", "B", "A"] as const) {
-    await advance(wheelMs + 60_000);
-    await advance(wheelMs + 60_000);
+  for (const winner of ["A", "B", "A", "B", "A"] as const) {
     await advance(wheelMs);
     submit("A", winner === "A" ? "Blue" : "Red");
     submit("B", winner === "B" ? "Blue" : "Red");
@@ -210,8 +192,8 @@ test("a fast jury stays hidden for 30 seconds after the final builds and all thr
   const rounds = final.room.game.rounds;
   assert.deepEqual(final.roundTitles, rounds.map((r) => tasksById.get(r.taskId)?.title));
   for (const [index, round] of rounds.entries()) {
-    assert.match(latestHtml(round, "A")!, index === 1 ? /Red/ : /Blue/);
-    assert.match(latestHtml(round, "B")!, index === 1 ? /Blue/ : /Red/);
+    assert.match(latestHtml(round, "A")!, index % 2 === 1 ? /Red/ : /Blue/);
+    assert.match(latestHtml(round, "B")!, index % 2 === 1 ? /Blue/ : /Red/);
   }
 });
 
@@ -236,8 +218,6 @@ test("the jury credits original prompts to their author even after sabotage and 
   use("B", "Sabotage", "Blue sabotage");
   submit("B", "Green");
   await advance(0);
-  await advance(wheelMs + 60_000);
-  await advance(wheelMs + 60_000);
   const input = JSON.stringify(jury.doGenerateCalls[0].prompt.at(-1));
   assert.doesNotMatch(input, /Blue sabotage/);
   assert.match(input, /Red/);
@@ -259,12 +239,9 @@ test("a jury outage pauses the round with both builds and awards exactly one win
     },
   });
   const { game, round, submit, advance, messages } = play(t, jury);
-  for (let turn = 1; turn <= 3; turn++) {
-    await advance(turn === 1 ? 1000 : wheelMs + 1000);
-    submit("A", "Blue");
-    submit("B", "Red");
-    await advance(0);
-  }
+  submit("A", "Blue");
+  submit("B", "Red");
+  await advance(0);
   await advance(500);
   assert.equal(game.status, "playing");
   assert.equal(game.scoreA + game.scoreB, 0);
@@ -318,7 +295,6 @@ test("a reload during a build keeps the original jobs and a late socket close ca
   const round = state.room.game!.rounds[0];
   assert.match(round.turns[0].entries.A.html!, /Blue/);
   assert.match(round.turns[0].entries.B.html!, /Red/);
-  assert.equal(round.turns.at(-1)?.number, 2);
   assert.equal(builder.doStreamCalls.length, 2);
 });
 
@@ -390,7 +366,7 @@ test("only the opponent sees live length changes, including replacements and cle
   assert.ok(!viewers.some((message) => message.type === "typing"));
 });
 
-test("reconnecting restores the current draft length but cannot carry it into the next turn", async (t) => {
+test("reconnecting restores the current draft length but cannot carry it into the next round", async (t) => {
   const { duel, current, messages, submit, advance } = play(t);
   duel.issueSeat("B");
   const ticket = messages.find((m) => m.type === "seat")!;
@@ -404,10 +380,13 @@ test("reconnecting restores the current draft length but cannot carry it into th
   submit("A", "Blue");
   submit("B", "Red");
   await advance(0);
+  await advance(30_000);
+  duel.handle("A", { type: "ready" });
+  duel.handle("B", { type: "ready" });
   const next: ServerMessage[] = [];
   duel.resume(ticket.token, (message) => next.push(message));
   duel.handle("A", { type: "typing", length: 8, deadline });
-  assert.equal(current().number, 2);
+  assert.notEqual(current().deadline, deadline);
   assert.ok(!next.some((message) => message.type === "typing"));
 });
 
@@ -463,7 +442,7 @@ test("stacked sabotage changes a submitted build once and invalid additions cost
   assert.equal(history()[0].prompt, "Red\nPaint it Blue\nAdd controls");
 });
 
-test("each match grants a starter item and each turn awards exactly one challenge item", async (t) => {
+test("each match grants a starter item and each Blitzrunde awards exactly one challenge item", async (t) => {
   const { duel, game, advance, submit, current, history } = startDuel(t);
   const [a, b] = duel.room.players;
   assert.ok(b);
@@ -471,22 +450,19 @@ test("each match grants a starter item and each turn awards exactly one challeng
   assert.equal(b.inventory.length, 1);
   const savedA = [...a.inventory];
   const savedB = [...b.inventory];
-  for (const winner of ["A", "B", "A"] as const) {
-    for (const number of [1, 2, 3]) {
-      const turn = current();
-      assert.equal(turn.number, number);
-      assert.equal(turn.wheel?.opensAt, Date.now() + wheelMs);
-      await advance(wheelMs - 1);
-      submit("B", "Too early");
-      assert.equal(turn.entries.B.prompt, undefined);
-      await advance(1);
-      assert.equal(turn.deadline - Date.now(), 60_000);
-      submit(winner, "Blue");
-      assert.deepEqual([a.inventory, b.inventory], [savedA, savedB]);
-      await advance(60_000);
-      assert.ok(turn.reward && turn.reward.side === winner);
-      (winner === "A" ? savedA : savedB).push(turn.reward.item);
-    }
+  for (const winner of ["A", "B", "A", "B", "A"] as const) {
+    const turn = current();
+    assert.equal(turn.wheel?.opensAt, Date.now() + wheelMs);
+    await advance(wheelMs - 1);
+    submit("B", "Too early");
+    assert.equal(turn.entries.B.prompt, undefined);
+    await advance(1);
+    assert.equal(turn.deadline - Date.now(), 60_000);
+    submit(winner, "Blue");
+    assert.deepEqual([a.inventory, b.inventory], [savedA, savedB]);
+    await advance(60_000);
+    assert.ok(turn.reward && turn.reward.side === winner);
+    (winner === "A" ? savedA : savedB).push(turn.reward.item);
     await advance(30_000);
     assert.deepEqual([a.inventory, b.inventory], [savedA, savedB]);
     duel.handle("A", { type: "ready" });
@@ -513,16 +489,13 @@ test("sabotage cannot change the short prompt contest", async (t) => {
 
 test("power-up changes only the next build for its owner across a round boundary", async (t) => {
   const { duel, submit, use, advance, powerModel, builder, current, history } = play(t);
-  await advance(60_000);
-  await advance(wheelMs + 60_000);
-  await advance(wheelMs);
   duel.room.players[0].inventory.push("Power-up");
   use("A", "Power-up");
   submit("A", "Red");
   await advance(60_000);
   await advance(30_000);
   assert.equal(powerModel.doStreamCalls.length, 0);
-  assert.equal(builder.doStreamCalls[0].maxOutputTokens, 15_000);
+  assert.equal(builder.doStreamCalls[0].maxOutputTokens, 6_000);
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
   assert.equal(current().entries.A.poweredUp, true);
@@ -530,6 +503,9 @@ test("power-up changes only the next build for its owner across a round boundary
   submit("A", "Blue");
   submit("B", "Red");
   await advance(100);
+  await advance(30_000);
+  duel.handle("A", { type: "ready" });
+  duel.handle("B", { type: "ready" });
   await advance(wheelMs);
   submit("A", "Red");
   submit("B", "Red");
@@ -540,26 +516,17 @@ test("power-up changes only the next build for its owner across a round boundary
   assert.equal(history().filter((row) => row.powered_up).length, 1);
 });
 
-test("both builders get the larger budget each turn even after a retry spent the previous allowance", async (t) => {
+test("both builders get equal budgets and retries can spend only the remainder", async (t) => {
   const { submit, advance, builder } = play(t);
   submit("A", "Broken");
   submit("B", "Red");
   await advance(100);
   await advance(500);
   assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6_000, 6_000, 500]);
-  await advance(wheelMs);
-  submit("A", "Blue");
-  submit("B", "Blue");
-  await advance(0);
-  await advance(wheelMs);
-  submit("A", "Blue");
-  submit("B", "Blue");
-  await advance(0);
-  assert.deepEqual(builder.doStreamCalls.slice(3).map((call) => call.maxOutputTokens), [10_000, 10_000, 15_000, 15_000]);
   for (const call of builder.doStreamCalls) assert.equal(call.providerOptions?.openai?.reasoningEffort, "low");
 });
 
-test("the common build deadline ends a retry without delaying the next turn", async (t) => {
+test("the common build deadline ends a retry without delaying the next round", async (t) => {
   const { submit, advance, builder, round } = play(t);
   const clock = new AbortController();
   t.mock.method(AbortSignal, "timeout", () => clock.signal, { times: 1 });
@@ -568,10 +535,10 @@ test("the common build deadline ends a retry without delaying the next turn", as
   await advance(100);
   t.mock.method(builder, "doStream", () => new Promise<never>(() => {}));
   await advance(500);
-  assert.equal(round.turns.at(-1)!.number, 1);
+  assert.equal(round.turns[0].entries.A.agentReply, undefined);
   clock.abort();
   await advance(0);
-  assert.equal(round.turns.at(-1)!.number, 2);
+  assert.match(round.turns[0].entries.A.agentReply!, /fehlgeschlagen/);
   assert.match(latestHtml(round, "B")!, /Blue/);
   assert.equal(latestHtml(round, "A"), undefined);
 });
@@ -592,11 +559,13 @@ test("the intermission expires 30 seconds after the verdict even if only one pla
   assert.ok(duel.room.players.every((player) => !player?.ready));
   await finishRound("A");
   await advance(30_000);
+  await finishRound("A");
+  await advance(30_000);
   assert.equal(duel.room.game, game);
   assert.equal(game.status, "finished");
 });
 
-test("both ready skip the break and the original countdown cannot restart the next turn", async (t) => {
+test("both ready skip the break and the original countdown cannot restart the next round", async (t) => {
   const { duel, game, advance, submit, current, finishRound } = play(t);
   await finishRound("A");
   duel.handle("A", { type: "ready" });

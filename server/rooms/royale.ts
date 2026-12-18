@@ -1,10 +1,10 @@
 import type { LanguageModel } from "ai";
 import { randomBytes, randomInt } from "node:crypto";
-import type { Task } from "../../shared/game.ts";
+import { maxRounds, winsToFinish, type Task } from "../../shared/game.ts";
 import type { Command, LobbyRoom } from "../../shared/messages.ts";
 import { maxPlayers, minPlayers, type RoyaleEntry, type RoyalePhase, type RoyaleState } from "../../shared/royale.ts";
 import { maxPromptLength } from "../../shared/wheel.ts";
-import { buildEntries } from "../agents/openai.ts";
+import { build } from "../agents/openai.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import type { Send } from "./duel.ts";
 
@@ -38,6 +38,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   let deadline: number | undefined;
   const lastDeadline = new Map<RoyalePhase, number>();
   let round = 0;
+  let champions: RoyaleState["champions"];
   let task: Task | undefined;
   const used = new Set<string>();
   let order: Seat[] = [];
@@ -60,7 +61,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     const visible = phase === "showcase" ? [showing] : voting ? candidates : result ? order.map((_, i) => i) : [];
     return {
       type: "royale", code, me: me?.id ?? "viewer", phase, now: Date.now(), deadline,
-      round, turn: 1, task,
+      round, task, champions,
       players: players.map(({ id, name, wins, ready, offline, entry }) => {
         const submitted = !!entry.prompt;
         return { id, name, wins, ready, offline: !!offline, submitted,
@@ -166,6 +167,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     if (phase === "finished") {
       round = 0;
       used.clear();
+      champions = undefined;
       for (const player of players) player.wins = 0;
     }
     const options = [...tasksById.values()].filter((item) => item.id !== task?.id && !used.has(item.id));
@@ -200,7 +202,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       const entry = player.entry;
       if (!entry.prompt) return;
       try {
-        const result = await buildEntries(model, [entry], 1, budget, (reply, html, progress) => {
+        const result = await build(model, entry.prompt, budget, (reply, html, progress) => {
           if (!players.includes(player) || signal.aborted) return;
           player.draft = { reply, html, progress };
           player.send(snapshot(player));
@@ -259,8 +261,13 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
 
   function award(index?: number) {
     winner = index;
-    if (index === undefined) used.delete(task!.id);
-    else if (++order[index].wins === 2) return transition("finished");
+    if (index !== undefined) order[index].wins++;
+    const best = Math.max(...players.map((player) => player.wins));
+    if (best >= winsToFinish || round >= maxRounds) {
+      // With three or more players the lead can be shared after round five.
+      champions = players.filter((player) => best > 0 && player.wins === best).map(({ id, name }) => ({ id, name }));
+      return transition("finished");
+    }
     transition("results", 30_000, beginRound);
   }
 

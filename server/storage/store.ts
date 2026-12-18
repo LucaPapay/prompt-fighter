@@ -71,7 +71,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     const previousId = previous?.game === game ? previous.id : null;
     const id = Number(saveGame.get(previousId, roomId, game.scoreA, game.scoreB, game.currentRoundNumber, game.status, Date.now())!.id);
 
-    // A game is bounded to three rounds of three turns. Only finalized HTML is part of state.
+    // Each round stores one submission per side. Only finalized HTML is part of state.
     for (const round of game.rounds) {
       const task = tasksById.get(round.taskId)!;
       saveRound.run(id, round.number, task.id, task.title, task.description);
@@ -115,7 +115,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   function history(roomId: number) {
     return db.prepare(`
       SELECT r.code, r.closed_at, g.id AS game_id, g.score_a, g.score_b, g.current_round, g.status,
-        a.round_number, a.task_id, a.task_title, a.task_description, t.turn_number, t.deadline, t.revealed, t.reward, t.extra_requirement,
+        a.round_number, a.task_id, a.task_title, a.task_description, t.turn_number, t.deadline, t.revealed, t.reward,
         -- Earlier matches used a single spin for the whole round.
         COALESCE(t.wheel, a.wheel) AS wheel,
         e.side, p.name, p.ready, p.inventory, p.power_up_pending, t.item_uses, e.powered_up, e.prompt, e.agent_reply, e.html, v.winner_side, v.reason
@@ -141,7 +141,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     WHERE ${accessible} ORDER BY g.id DESC
   `);
   const replayGame = db.prepare(`
-    SELECT t.round_number AS round, t.turn_number AS turn, r.task_title AS title, r.task_description AS description, t.extra_requirement AS requirement,
+    SELECT t.round_number AS round, t.turn_number AS turn, r.task_title AS title, r.task_description AS description,
       v.winner_side AS winner, v.reason, v.feedback, a.prompt AS promptA, b.prompt AS promptB, a.html AS htmlA, b.html AS htmlB
     FROM games g JOIN rounds r ON r.game_id = g.id
     JOIN turns t USING (game_id, round_number)

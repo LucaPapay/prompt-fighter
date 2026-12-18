@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { maxRounds } from "../../shared/game";
 import type { Command } from "../../shared/messages";
 import { maxPlayers, minPlayers, type RoyaleState } from "../../shared/royale";
 import { maxPromptLength } from "../../shared/wheel";
@@ -120,14 +121,19 @@ function Gallery({ state, send }: Props) {
   const active = builds.find((b) => b.index === selected) ?? builds.find((b) => b.index === winner) ?? builds[0];
   const winnerName = winner === undefined ? undefined : results?.[winner].author;
   const finished = phase === "finished";
+  const champions = state.champions ?? [];
+  const wonMatch = champions.some((p) => p.id === me);
+  const overall = champions.length === 0 ? "Kein Rundensieg" : champions.length === 1
+    ? champions[0].name + " gewinnt das Spiel" : "Geteilter Sieg · " + champions.map((p) => p.name).join(", ");
   const toggle = (list: number[], i: number) => list.includes(i) ? list.filter((n) => n !== i) : [...list, i];
 
   return (
     <>
       {results && (
-        <MatchBanner open tone={!player || winner === undefined ? "neutral" : player.id === results[winner].id ? "victory" : "defeat"}
+        <MatchBanner open tone={!player ? "neutral" : finished ? !champions.length ? "neutral" : wonMatch ? "victory" : "defeat"
+          : winner === undefined ? "neutral" : player.id === results[winner].id ? "victory" : "defeat"}
           title={finished ? "Battle Royale entschieden" : "Rundenergebnis"}
-          subtitle={winnerName ? winnerName + (finished ? " gewinnt das Spiel" : " gewinnt die Runde") + (state.byLot ? " · Losentscheid" : "") : "Keine Wertung · Kein Rundensieg"} />
+          subtitle={finished ? overall : winnerName ? winnerName + " gewinnt die Runde" + (state.byLot ? " · Losentscheid" : "") : "Keine Wertung · Kein Rundensieg"} />
       )}
       <div className={showing ? "min-h-0 flex-1" : "grid min-h-0 flex-1 grid-cols-[1fr_24rem] grid-rows-1 gap-4"}>
         {active ? (
@@ -183,7 +189,7 @@ function Gallery({ state, send }: Props) {
           </>
         ) : results ? (
           <>
-            <CardDescription>{finished ? "Zwei Rundensiege erreicht" : "Nächste Runde nach Ablauf der Zeit oder sobald alle bereit sind"}</CardDescription>
+            <CardDescription>{finished ? "Endstand nach Runde " + state.round : "Nächste Runde nach Ablauf der Zeit oder sobald alle bereit sind"}</CardDescription>
             {player && <Button disabled={player.ready || players.length < minPlayers} onClick={() => send({ type: "ready" })}>
               {player.ready ? "Warten auf die Gruppe" : finished ? "Revanche" : "Bereit"}
             </Button>}
@@ -212,7 +218,7 @@ export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
           <CardTitle>{task?.title}</CardTitle>
           <CardDescription>{task?.description}</CardDescription>
           <CardAction className="flex gap-2">
-            <Badge variant="secondary">Battle Royale · Runde {round}{workshop && " · One Shot"}</Badge>
+            <Badge variant="secondary">Battle Royale · Runde {round}/{maxRounds}</Badge>
             {deadline !== undefined && <Badge>{Math.max(0, Math.ceil((deadline - now) / 1000))} s</Badge>}
           </CardAction>
           <div className="col-span-full flex flex-wrap gap-1">

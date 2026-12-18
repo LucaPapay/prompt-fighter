@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Game, Player, Side } from "../../shared/game";
+import { maxRounds, type Game, type Player, type Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
-import { challengeScore, maxPromptLength, rules } from "../../shared/wheel";
+import { challengeScore, forbiddenWord, isEffect, maxPromptLength, ruleText } from "../../shared/wheel";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
-import { playtestMs, turnBreakMs } from "../../shared/timing";
+import { playtestMs } from "../../shared/timing";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
@@ -19,10 +19,20 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { ActionProgress } from "@/components/action-progress";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Target, Zap } from "lucide-react";
+import { Gift, Target, Zap } from "lucide-react";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 const sides: Side[] = ["A", "B"];
+
+// Both players get the same swapped keys for this round.
+const layouts = ["eirtas", "aoustn", "enitdl", "eranuo"];
+function swappedKey(key: string, seed: number) {
+  const keys = layouts[seed % layouts.length];
+  const index = keys.indexOf(key.toLowerCase());
+  if (index < 0 || key.length !== 1) return key;
+  const swapped = keys[index ^ 1];
+  return key === key.toUpperCase() ? swapped.toUpperCase() : swapped;
+}
 
 export function Arena({ state, game, player, drafts, spyText, opponentMask, live, offset, send, menu }: {
   state: Snapshot;
@@ -43,11 +53,11 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   const turn = round?.turns.at(-1);
   const mine = viewing ? undefined : turn?.entries[me];
   const now = useNow();
-  const [input, setInput] = useState<{ deadline: number; text: string }>();
+  const [input, setInput] = useState<{ deadline: number; text: string; startedAt: number }>();
   const [showChats, setShowChats] = useState(false);
   useEffect(() => setShowChats(false), [game.status]);
 
-  // An old draft must never be sent when Spion activates on a different turn.
+  // An old draft must never be sent when Spion activates in a different round.
   const draft = input?.deadline === turn?.deadline ? input : undefined;
   const prompt = mine?.prompt ? "" : draft?.text ?? "";
   const serverNow = Math.max(state.now, now + offset);
@@ -64,11 +74,17 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
 
   const turnDeadline = turn?.deadline;
   const myDeadline = turn && !viewing && !mine?.prompt && !turn.revealed ? deadlineFor(turn, me) : undefined;
-  useAutoSubmit(prompt, myDeadline, turnDeadline, offset, send);
+  const blocked = wheel?.rule === "Tabu" && round && forbiddenWord(round.taskId, prompt);
+  useAutoSubmit(blocked ? "" : prompt, myDeadline, turnDeadline, offset, send);
 
   if (!round || !turn) return null;
   const showChallenge = !!wheel && !spinning && !turn.revealed;
-  const counter = showChallenge && !viewing && challengeScore(wheel.rule, mine?.prompt ?? prompt).label;
+  const effect = wheel && isEffect(wheel.rule);
+  const counter = showChallenge && !viewing && !isEffect(wheel.rule) && challengeScore(wheel.rule, mine?.prompt ?? prompt).label;
+  const drunk = wheel?.rule === "Betrunken";
+  const appendOnly = wheel?.rule === "Kein Zurück";
+  const blurred = wheel?.rule === "Gedächtnisverlust" && draft && serverNow >= draft.startedAt + 5000;
+  const write = (text: string) => setInput({ text, deadline: turn.deadline, startedAt: draft?.startedAt ?? serverNow });
 
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
@@ -79,7 +95,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
 
   function submit(text: string) {
     text = text.trim();
-    if (!turn || locked || !text) return;
+    if (!turn || locked || blocked || !text) return;
     send({ type: "prompt", text, deadline: turn.deadline });
   }
 
@@ -87,18 +103,44 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   const composer = !viewing && !round.verdict && playtestSeconds <= 0 && !turn.revealed ? (
     <div className="composer-pill grid gap-1">
       <div className="flex min-h-5 flex-wrap items-center gap-2 px-3 text-xs text-muted-foreground">
+        {blocked && <Badge variant="destructive">„{blocked}“ entfernen, sonst keine Abgabe</Badge>}
         {counter && <Badge variant="outline">{counter}</Badge>}
         <span>{affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
           : room.opponentSubmitted && "Gegenseite hat abgegeben"}</span>
       </div>
       <PromptInput onSubmit={({ text }) => submit(text)}>
         <PromptInputBody>
-          <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength} className="min-h-16 py-4 pl-5"
-            value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
-            placeholder={live ? "Was soll dein Agent bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+          <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
+            className={`min-h-16 py-4 pl-5 ${blurred ? "blur-sm" : ""}`} value={prompt}
+            spellCheck={!effect}
+            onCopy={(event) => { if (blurred) event.preventDefault(); }}
+            onCut={(event) => { if (appendOnly || blurred) event.preventDefault(); }}
+            onPaste={(event) => { if (drunk) event.preventDefault(); }}
+            onDrop={(event) => { if (drunk || appendOnly) event.preventDefault(); }}
+            onKeyDown={(event) => {
+              if (appendOnly && (event.key === "Backspace" || event.key === "Delete")) event.preventDefault();
+              if (!drunk || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
+              const key = swappedKey(event.key, wheel.opensAt);
+              if (key === event.key) return;
+              event.preventDefault();
+              const field = event.currentTarget;
+              if (field.value.length >= maxPromptLength && field.selectionStart === field.selectionEnd) return;
+              field.setRangeText(key, field.selectionStart, field.selectionEnd, "end");
+              write(field.value);
+            }}
+            onChange={(event) => {
+              const field = event.currentTarget;
+              if (appendOnly && !field.value.startsWith(prompt)) {
+                field.value = prompt;
+                field.setSelectionRange(prompt.length, prompt.length);
+                return;
+              }
+              write(field.value);
+            }}
+            placeholder={live ? "Was soll Ihr Agent bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
         </PromptInputBody>
         <InputGroupAddon align="inline-end" className="self-end pr-3 pb-3">
-          <PromptInputSubmit className="size-9" disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+          <PromptInputSubmit className="size-9" disabled={locked || !!blocked || !prompt.trim()} aria-label="Prompt senden" />
         </InputGroupAddon>
       </PromptInput>
     </div>
@@ -110,10 +152,10 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
         <Dialog open>
           <DialogContent showCloseButton={false} className="sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>{turn.number === 1 ? `Runde ${round.number} startet` : `Zug ${turn.number} startet`} · {state.task?.title}</DialogTitle>
+              <DialogTitle>Runde {round.number} startet · {state.task?.title}</DialogTitle>
               <DialogDescription>{state.task?.description}</DialogDescription>
             </DialogHeader>
-            <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
+            <TurnWheel wheel={wheel} round={round.number} taskId={round.taskId} now={serverNow} offset={offset} />
           </DialogContent>
         </Dialog>
       )}
@@ -121,12 +163,12 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       {!galleryTitles && (
         <Card className="gap-0 py-0">
           <div className="flex items-center gap-3 px-4 py-2">
-          <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
+          <Badge variant="secondary">Runde {round.number}/{maxRounds}</Badge>
           <div className="min-w-0 flex-1">
             <CardTitle id="task" className="flex items-center gap-2 text-xl"><Target className="size-5 shrink-0" />{state.task?.title}</CardTitle>
             <CardDescription>{state.task?.description}</CardDescription>
           </div>
-          {turn.revealed && (
+          {turn.revealed && !effect && (
             <ChallengeResult key={`challenge-${turn.deadline}`} round={round.number} turn={turn} now={serverNow}
               winner={turn.reward && player(turn.reward.side)?.name} />
           )}
@@ -137,7 +179,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
                 <DialogTitle>Runde {round.number} · {state.task?.title}</DialogTitle>
                 <DialogDescription>{state.task?.description}</DialogDescription>
               </DialogHeader>
-              {wheel && <CardDescription>{rules[wheel.rule]} Bei Gleichstand zählt die erste gültige Abgabe.</CardDescription>}
+              {wheel && <CardDescription>{ruleText(wheel.rule, round.taskId)} {effect ? "Für beide, ohne Item." : "Bei Gleichstand zählt die erste gültige Abgabe."}</CardDescription>}
               <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
             </DialogContent>
           </Dialog>
@@ -145,11 +187,11 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           </div>
           {showChallenge && (
             <div className="flex justify-center border-t px-4 py-2">
-              <div className="flex items-center gap-3 rounded-lg border-2 border-warning bg-warning/10 px-3 py-1.5 text-sm">
-                <Zap className="size-5 shrink-0" />
+              <div className={`flex items-center gap-3 rounded-lg border-2 px-3 py-1.5 text-sm ${effect ? "border-violet-500 bg-violet-500/10" : "border-warning bg-warning/10"}`}>
+                {effect ? <Zap className="size-5 shrink-0" /> : <Gift className="size-5 shrink-0" />}
                 <div>
-                  <p className="text-xs font-semibold uppercase">Challenge · {wheel.rule}</p>
-                  <p>{rules[wheel.rule]}</p>
+                  <p className="text-xs font-semibold uppercase">{effect ? "Für beide · Kein Item" : "Item-Challenge"} · {wheel.rule}</p>
+                  <p>{ruleText(wheel.rule, round.taskId)}</p>
                 </div>
               </div>
             </div>
@@ -157,7 +199,6 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
         </Card>
       )}
 
-      {/* Keep the preview frames mounted between turns. */}
       {galleryTitles ? (
         <MatchGallery rounds={game.rounds} titles={galleryTitles} players={room.players} />
       ) : (
@@ -217,18 +258,18 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       ) : playtestSeconds > 0 ? (
         <div className="mx-auto flex w-full max-w-2xl items-end gap-4">
           <ActionProgress className="flex-1"
-            label={turn.number < 3 ? `Testzeit · Danach startet Zug ${turn.number + 1}` : "Testzeit · Danach entscheidet die Jury"}
-            value={(turn.number < 3 ? turnBreakMs : playtestMs) / 1000 - playtestSeconds} max={(turn.number < 3 ? turnBreakMs : playtestMs) / 1000}
+            label="Testzeit · Danach entscheidet die Jury"
+            value={playtestMs / 1000 - playtestSeconds} max={playtestMs / 1000}
             hint={<CardDescription>Probiert eure Versionen aus. Wenn beide bereit sind, geht es sofort weiter.</CardDescription>} />
           {!viewing && (
             <Button disabled={ready} onClick={() => send({ type: "ready" })}>
-              {ready ? "Warten auf Gegenseite" : turn.number < 3 ? `Bereit für Zug ${turn.number + 1}` : "Fertig getestet"}
+              {ready ? "Warten auf Gegenseite" : "Fertig getestet"}
             </Button>
           )}
         </div>
       ) : turn.revealed ? (
         <div role="status">
-          <Shimmer>{turn.number === 3 && state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
+          <Shimmer>{state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
       ) : null}
     </section>

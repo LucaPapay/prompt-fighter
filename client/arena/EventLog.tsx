@@ -14,7 +14,7 @@ export function EventLog({ game, player, me, className }: {
     for (const turn of round.turns) {
       const key = `${round.number}-${turn.number}`;
       if (turn.wheel) {
-        messages.push({ id: `${key}-wheel`, text: `Runde ${round.number}, Zug ${turn.number}: ${turn.wheel.rule}` });
+        messages.push({ id: `${key}-wheel`, text: `Runde ${round.number}: ${turn.wheel.rule}` });
       }
       turn.uses.forEach((use, index) => messages.push({ id: `${key}-use-${index}`, sender: name(use.by), channel: "Item", text: `nutzt ${use.item}` }));
       if (turn.firstSubmitter) messages.push({ id: `${key}-first`, sender: name(turn.firstSubmitter), text: "gibt zuerst ab" });

@@ -113,10 +113,10 @@ test("one submission per player leads directly to the anonymous showcase and two
   assert.deepEqual(viewer.state.winningPrompts, ["secret page0"]);
 });
 
-test("a second one-shot win ends the match without a third round", async (t) => {
+test("a third one-shot win ends the match without a fourth round", async (t) => {
   const { host, players, advance, playTurn, openBallot } = setup(t, 3);
   const first = host.state.task!.id;
-  for (let round = 1; round <= 2; round++) {
+  for (let round = 1; round <= 3; round++) {
     await playTurn();
     await openBallot();
     const own = host.state.ownBuild!;
@@ -124,7 +124,7 @@ test("a second one-shot win ends the match without a third round", async (t) => 
     players[1].vote(own);
     players[2].vote(own);
     assert.equal(host.state.players[0].wins, round);
-    if (round === 1) {
+    if (round < 3) {
       await advance(30_000);
       assert.notEqual(host.state.task!.id, first);
       assert.equal(host.state.preview, undefined);

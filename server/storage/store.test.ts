@@ -7,21 +7,18 @@ import { versionAt } from "../../shared/replay.ts";
 import type { Game } from "../../shared/game.ts";
 import { createRoom, joinRoom } from "../rooms/rooms.ts";
 import {
-  createGame, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt,
+  createGame, recordBuild, recordVerdict, revealPrompts, startNextRound, submitPrompt,
 } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { openStore } from "./store.ts";
 
-const [firstTask, secondTask] = tasksById.keys();
+const [firstTask, secondTask, thirdTask] = tasksById.keys();
 
 function winRound(game: Game) {
   const round = game.rounds.at(-1)!;
-  for (let n = 1; n <= 3; n++) {
-    const turn = round.turns.at(-1)!;
-    revealPrompts(turn, turn.deadline);
-    if (turn.entries.A.prompt) recordBuild(turn, "A", "Fertig", "<p>10. Stock</p>");
-    if (n < 3) startNextTurn(round, turn.deadline + 1);
-  }
+  const turn = round.turns[0];
+  revealPrompts(turn, turn.deadline);
+  if (turn.entries.A.prompt) recordBuild(turn, "A", "Fertig", "<p>10. Stock</p>");
   recordVerdict(game, round.number, { winnerSide: "A", reason: "Einzige Lösung." });
 }
 
@@ -39,6 +36,8 @@ test("a rematch and a reused code cannot overwrite earlier prompts, builds or sc
   winRound(room.game);
   startNextRound(room.game, secondTask);
   submitPrompt(room.game.rounds[1].turns[0], "A", "Start", Date.now());
+  winRound(room.game);
+  startNextRound(room.game, thirdTask);
   winRound(room.game);
   session.save(room);
   session.save(room);
@@ -60,7 +59,7 @@ test("a rematch and a reused code cannot overwrite earlier prompts, builds or sc
   assert.equal(first.name, "Ada");
   assert.equal(first.prompt, "Zum 10. Stock");
   assert.equal(first.html, "<p>10. Stock</p>");
-  assert.equal(first.score_a, 2);
+  assert.equal(first.score_a, 3);
   assert.equal(first.winner_side, "A");
   assert.equal(first.status, "finished");
   assert.ok(first.closed_at);
@@ -87,6 +86,8 @@ test("both profiles can revisit a completed match without exposing a private rem
   review.promptFeedback = { A: "Klares Ziel.", B: "Keine Abgabe." };
   startNextRound(room.game, secondTask);
   winRound(room.game);
+  startNextRound(room.game, thirdTask);
+  winRound(room.game);
   session.save(room);
   room.game = createGame(firstTask);
   submitPrompt(room.game.rounds[0].turns[0], "B", "Noch geheim");
@@ -94,19 +95,18 @@ test("both profiles can revisit a completed match without exposing a private rem
 
   const games = store.finishedGames("ben");
   assert.deepEqual(games.map((g) => g.id), [id]);
-  assert.equal(games[0].scoreA, 2);
+  assert.equal(games[0].scoreA, 3);
   const turns = store.replay("ada", id);
   assert.deepEqual(turns, store.replay("ben", id));
-  assert.deepEqual(turns.map((t) => [t.round, t.turn]), [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]);
-  assert.equal(turns[2].reason, "Einzige Lösung.");
-  assert.equal(turns[2].appFeedback?.A, "Fahrstuhl funktioniert.");
-  assert.equal(turns[2].promptFeedback?.B, "Keine Abgabe.");
-  assert.equal(turns[3].appFeedback, undefined);
+  assert.deepEqual(turns.map((t) => [t.round, t.turn]), [[1, 1], [2, 1], [3, 1]]);
+  assert.equal(turns[0].reason, "Einzige Lösung.");
+  assert.equal(turns[0].appFeedback?.A, "Fahrstuhl funktioniert.");
+  assert.equal(turns[0].promptFeedback?.B, "Keine Abgabe.");
+  assert.equal(turns[1].appFeedback, undefined);
   assert.equal(turns[0].promptA, "Zum 10. Stock");
   assert.equal(turns[0].htmlA, "<p>10. Stock</p>");
   assert.equal(turns[1].promptA, null);
-  assert.equal(versionAt(turns, turns[1], "A")?.htmlA, "<p>10. Stock</p>");
-  assert.equal(versionAt(turns, turns[3], "A"), undefined);
+  assert.equal(versionAt(turns, turns[1], "A"), undefined);
   assert.doesNotMatch(JSON.stringify(turns), /Noch geheim/);
   assert.deepEqual(store.finishedGames("cara"), []);
   assert.deepEqual(store.replay("cara", id), []);

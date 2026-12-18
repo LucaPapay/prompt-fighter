@@ -41,12 +41,12 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
             <Button aria-pressed={mode === "duel"} variant={mode === "duel" ? "default" : "outline"} onClick={() => setMode("duel")}>Duell</Button>
             <Button aria-pressed={mode === "royale"} variant={mode === "royale" ? "default" : "outline"} onClick={() => setMode("royale")}>Battle Royale</Button>
           </ButtonGroup>
-          <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Spiel. {mode === "royale" ? "Ein Prompt pro Runde" : "Drei Züge pro Runde"} · {turnSeconds} Sekunden pro Prompt.</CardDescription>
+          <CardDescription>Best of Five · Wer zuerst drei Runden gewinnt, gewinnt das Spiel. Pro Aufgabe gibt es einen Prompt und {turnSeconds} Sekunden Zeit.</CardDescription>
           {mode === "royale" ? (
-            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
+            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Alle testen die anonymen Ergebnisse und stimmen ab. Nach fünf Runden gewinnt die höchste Punktzahl, bei Gleichstand teilen sich die Führenden den Sieg.</CardDescription>
           ) : <>
-            <CardDescription>Beide erhalten ein zufälliges Startitem. In jedem Zug gibt es ein weiteres Item für den Gewinn der Rad-Challenge.</CardDescription>
-            {live && <CardDescription>In Zug 2 und 3 können Sie die eigene Idee frei weiterentwickeln. Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
+            <CardDescription>Beide erhalten ein zufälliges Startitem. Das Rad zeigt eine Challenge um ein Item oder einen violetten Effekt für beide ohne Gewinn.</CardDescription>
+            {live && <CardDescription>Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
           </>}
         </CardHeader>
         <CardContent className="grid gap-4">

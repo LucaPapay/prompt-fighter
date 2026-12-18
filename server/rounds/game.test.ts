@@ -4,11 +4,11 @@ import type { Game, Side } from "../../shared/game.ts";
 import { createRoom, joinRoom, roomForPlayer, startGame } from "../rooms/rooms.ts";
 import {
   createGame, latestHtml, recordBuild, recordVerdict, revealPrompts,
-  startNextRound, startNextTurn, submitPrompt,
+  startNextRound, submitPrompt,
 } from "./game.ts";
 import { tasksById } from "./tasks.ts";
 
-const [firstTask, secondTask, thirdTask] = tasksById.keys();
+const [firstTask, secondTask, thirdTask, fourthTask, fifthTask] = tasksById.keys();
 
 test("the opponent sees only submission status until the shared deadline", () => {
   const room = createRoom("DUEL", "Ada");
@@ -29,39 +29,24 @@ test("the opponent sees only submission status until the shared deadline", () =>
   assert.equal(roomForPlayer(room, "B").game!.rounds[0].turns[0].entries.A.prompt, "Add a keypad");
 });
 
-test("a missed turn skips the agent while retaining the last successful build", () => {
-  const round = createGame(firstTask, 0).rounds[0];
-  const first = round.turns[0];
-  submitPrompt(first, "A", "Show floor 1", 1);
-  revealPrompts(first, 60_000);
-  assert.throws(() => startNextTurn(round, 60_001));
-  recordBuild(first, "A", "Done", "<p>1</p>");
-  startNextTurn(round, 62_000);
-  const second = round.turns[1];
-  assert.equal(submitPrompt(second, "A", "Too late", 122_000), false);
-  submitPrompt(second, "B", "Show floor 2", 121_999);
-  assert.deepEqual(revealPrompts(second, 122_000), [{ side: "B", prompt: "Show floor 2" }]);
-  assert.deepEqual(revealPrompts(second, 122_001), []);
-  recordBuild(second, "B", "Done", "<p>2</p>");
-  startNextTurn(round, 123_000);
-  revealPrompts(round.turns[2], 183_000);
-  assert.equal(latestHtml(round, "A"), "<p>1</p>");
-  assert.equal(latestHtml(round, "B"), "<p>2</p>");
+test("a missed deadline dispatches only the submitted build, once", () => {
+  const turn = createGame(firstTask, 0).rounds[0].turns[0];
+  submitPrompt(turn, "B", "Show floor 2", 59_999);
+  assert.equal(submitPrompt(turn, "A", "Too late", 60_000), false);
+  assert.deepEqual(revealPrompts(turn, 60_000), [{ side: "B", prompt: "Show floor 2" }]);
+  assert.deepEqual(revealPrompts(turn, 60_001), []);
 });
 
 function winRound(game: Game, side: Side) {
   const round = game.rounds.at(-1)!;
-  for (let i = 0; i < 3; i++) {
-    const turn = round.turns[i];
-    submitPrompt(turn, side, "Build", turn.deadline - 1);
-    revealPrompts(turn, turn.deadline);
-    recordBuild(turn, side, "Done", "<p>Done</p>");
-    if (i < 2) startNextTurn(round, turn.deadline + 1);
-  }
+  const turn = round.turns[0];
+  submitPrompt(turn, side, "Build", turn.deadline - 1);
+  revealPrompts(turn, turn.deadline);
+  recordBuild(turn, side, "Done", "<p>Done</p>");
   recordVerdict(game, round.number, { winnerSide: side, reason: "Working build" });
 }
 
-test("a sweep ends the game after two rounds even with repeated jury callbacks", () => {
+test("a sweep ends the game after three rounds even with repeated jury callbacks", () => {
   const game = createGame(firstTask);
   const verdict = { winnerSide: "A", reason: "Working build" } as const;
   assert.throws(() => recordVerdict(game, 1, verdict));
@@ -72,8 +57,12 @@ test("a sweep ends the game after two rounds even with repeated jury callbacks",
   recordVerdict(game, 1, verdict);
   winRound(game, "A");
   assert.equal(game.scoreA, 2);
+  assert.equal(game.status, "between-rounds");
+  startNextRound(game, thirdTask);
+  winRound(game, "A");
+  assert.equal(game.scoreA, 3);
   assert.equal(game.status, "finished");
-  assert.throws(() => startNextRound(game, thirdTask));
+  assert.throws(() => startNextRound(game, fourthTask));
 });
 
 test("a split game needs a fresh third task and carries the score but no builds", () => {
@@ -87,5 +76,10 @@ test("a split game needs a fresh third task and carries the score but no builds"
   assert.equal(latestHtml(game.rounds[2], "B"), undefined);
   winRound(game, "B");
   assert.deepEqual([game.scoreA, game.scoreB], [1, 2]);
+  startNextRound(game, fourthTask);
+  winRound(game, "A");
+  startNextRound(game, fifthTask);
+  winRound(game, "B");
+  assert.deepEqual([game.scoreA, game.scoreB], [2, 3]);
   assert.equal(game.status, "finished");
 });

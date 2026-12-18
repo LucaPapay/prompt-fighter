@@ -14,7 +14,6 @@ export type ReplayTurn = Pick<Verdict, "reason" | "appFeedback" | "promptFeedbac
   turn: number;
   title: string;
   description: string;
-  requirement: string | null;
   winner: Side;
   promptA: string | null;
   promptB: string | null;

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { Gift } from "lucide-react";
-import { resultMs, rules, sectors, spinMs, type Wheel } from "../../shared/wheel";
+import { maxRounds } from "../../shared/game";
+import { Gift, Zap } from "lucide-react";
+import { isEffect, resultMs, ruleText, sectors, spinMs, type Wheel } from "../../shared/wheel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -11,10 +12,10 @@ const loops = landLoop + 2;
 const strip = Array.from({ length: loops }, () => sectors).flat();
 
 /** Horizontal case-opening reel across the top. The arena stays visible below it. */
-export function TurnWheel({ wheel, round, turn, now, offset }: {
+export function TurnWheel({ wheel, taskId, round, now, offset }: {
   wheel: Wheel;
+  taskId: string;
   round: number;
-  turn: number;
   now: number;
   offset: number;
 }) {
@@ -43,12 +44,14 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
         <div ref={reel} className="absolute top-0 left-1/2 flex h-full" style={{ transform: `translateX(${target}px)` }}>
           {strip.map((rule, index) => {
             const won = settled && index === landing;
+            const effect = isEffect(rule);
             return (
               <div key={index} className="h-full shrink-0 px-1" style={{ width: tile }}>
                 <div data-crit-surface
                   className={cn("grid h-full place-content-center justify-items-center gap-1 border bg-muted text-sm",
-                    won && "bg-primary text-primary-foreground")}>
-                  <Gift size={20} />
+                    effect && "border-violet-500 bg-violet-100 text-violet-950",
+                    won && (effect ? "bg-violet-700 text-white" : "bg-primary text-primary-foreground"))}>
+                  {effect ? <Zap size={20} /> : <Gift size={20} />}
                   {rule}
                 </div>
               </div>
@@ -58,13 +61,13 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
         <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary" aria-hidden="true" />
       </div>
       <div className="flex items-center justify-center gap-2 px-4 text-center">
-        <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
+        <Badge variant="outline">Runde {round}/{maxRounds}</Badge>
         {settled ? (
           <CardDescription>
-            <b>{wheel.rule}</b> — {rules[wheel.rule]}
+            <b>{wheel.rule} · {isEffect(wheel.rule) ? "Für beide · Kein Item" : "Item-Challenge"}</b> — {ruleText(wheel.rule, taskId)}
           </CardDescription>
         ) : (
-          <CardDescription>Wer die Challenge gewinnt, erhält ein zufälliges Item.</CardDescription>
+          <CardDescription>Geschenk für den Challenge-Sieg · Violetter Blitz für einen Effekt ohne Item</CardDescription>
         )}
       </div>
     </Card>

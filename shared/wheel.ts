@@ -1,4 +1,4 @@
-export const rules = {
+const challenges = {
   "Kurz & knapp": "Der kürzeste Prompt gewinnt. Leerzeichen zählen mit.",
   Punktlandung: "Wer näher an 20 Wörtern liegt, gewinnt.",
   Blitzrunde: "Die erste gültige Abgabe gewinnt.",
@@ -13,8 +13,49 @@ export const rules = {
   "Echo-Kammer": "Möglichst viele verschiedene Wörter mit denselben zwei Endbuchstaben direkt hintereinander.",
 };
 
-export type Sector = keyof typeof rules;
-export const sectors = Object.keys(rules) as Sector[];
+const effects = {
+  Tabu: "Diese Begriffe sind auch als Wortteil verboten",
+  Gedächtnisverlust: "Fünf Sekunden nach dem ersten Zeichen verschwimmt der eigene Prompt.",
+  "Kein Zurück": "Nur weiterschreiben. Löschen und Ersetzen sind gesperrt.",
+  Betrunken: "Drei Buchstabenpaare auf der Tastatur sind für beide vertauscht. Einfügen ist gesperrt.",
+};
+
+const tabooWords: Record<string, string[]> = {
+  cookies: ["Cookie", "Keks", "Banner"],
+  "marble-run": ["Murmel", "Kugel", "Bahn"],
+  volume: ["Lautstärke", "Ton", "Regler"],
+  wifi: ["WLAN", "Passwort", "WiFi"],
+  phone: ["Telefon", "Nummer", "Ziffer"],
+  shop: ["Shop", "Kauf", "Produkt"],
+  dating: ["Dating", "Match", "Liebe"],
+  unsubscribe: ["Abo", "Kündig", "Vertrag"],
+  premium: ["Premium", "Abo", "VIP"],
+  captcha: ["Captcha", "Mensch", "Roboter"],
+  night: ["Dark", "Hell", "Dunkel"],
+  download: ["Download", "Lade", "Prozent"],
+  desktop: ["Desktop", "Datei", "Ordner"],
+  pizza: ["Pizza", "Belag", "Teig"],
+  signature: ["Unterschrift", "Signatur", "Vertrag"],
+};
+
+export type Sector = keyof typeof challenges | keyof typeof effects;
+export const sectors = Object.keys({ ...challenges, ...effects }) as Sector[];
+
+export function isEffect(rule: Sector): rule is keyof typeof effects {
+  return Object.hasOwn(effects, rule);
+}
+
+export function ruleText(rule: Sector, taskId: string) {
+  if (!isEffect(rule)) return challenges[rule];
+  if (rule === "Tabu") return effects.Tabu + " · " + tabooWords[taskId].join(", ");
+  return effects[rule];
+}
+
+export function forbiddenWord(taskId: string, text: string) {
+  const lower = text.normalize("NFC").toLowerCase();
+  return tabooWords[taskId].find((word) => lower.includes(word.toLowerCase()));
+}
+
 export type Wheel = { opensAt: number; rule: Sector };
 
 export const spinMs = 3000;
@@ -40,7 +81,7 @@ function longestChain(words: string[], connects: (left: string, right: string) =
 }
 
 // The composer and the server use the same calculation. Higher scores win.
-export function challengeScore(rule: Sector, text: string) {
+export function challengeScore(rule: keyof typeof challenges, text: string) {
   const prompt = text.trim().normalize("NFC");
   switch (rule) {
     case "Blitzrunde": return { score: 0, label: "" };
