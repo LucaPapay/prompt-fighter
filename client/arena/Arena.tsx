@@ -12,11 +12,11 @@ import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
 import { JuryFeedback } from "./JuryFeedback";
 import { EventLog } from "./EventLog";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
+import { PromptInput, PromptInputBody, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { StatBar } from "@/components/stat-bar";
 import { ActionProgress } from "@/components/action-progress";
-import { KeybindHint } from "@/components/keybind-hint";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Megaphone, Target, Zap } from "lucide-react";
@@ -86,30 +86,27 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
 
   // The prompt box lives inside the own chat column, like a messenger compose bar.
   const composer = !viewing && !round.verdict && playtestSeconds <= 0 && !turn.revealed ? (
-    <PromptInput onSubmit={({ text }) => submit(text)}>
-      <PromptInputBody>
-        <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
-          value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
-          placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
-      </PromptInputBody>
-      <PromptInputFooter>
-        <PromptInputTools>
-          <CardDescription>
-            {wheel?.rule === "Punktlandung" && (
-              <StatBar className="w-48" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
-            )}
-            {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
-            {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
-            {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
-              : room.opponentSubmitted && "Gegenseite hat abgegeben"}
-          </CardDescription>
-        </PromptInputTools>
-        <div className="flex items-center gap-2">
-          {!locked && <KeybindHint keys={["Enter"]} label="Senden" />}
-          <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
-        </div>
-      </PromptInputFooter>
-    </PromptInput>
+    <div className="composer-pill grid gap-1">
+      <div className="flex min-h-5 flex-wrap items-center gap-2 px-3 text-xs text-muted-foreground">
+        {wheel?.rule === "Punktlandung" && (
+          <StatBar className="w-40" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
+        )}
+        {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
+        {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
+        <span>{affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
+          : room.opponentSubmitted && "Gegenseite hat abgegeben"}</span>
+      </div>
+      <PromptInput onSubmit={({ text }) => submit(text)}>
+        <PromptInputBody>
+          <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength} className="min-h-16 py-4 pl-5"
+            value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
+            placeholder={live ? "Was soll dein Agent bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+        </PromptInputBody>
+        <InputGroupAddon align="inline-end" className="self-end pr-3 pb-3">
+          <PromptInputSubmit className="size-9" disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+        </InputGroupAddon>
+      </PromptInput>
+    </div>
   ) : undefined;
 
   return (

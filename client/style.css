@@ -186,6 +186,12 @@
   box-shadow: var(--crit-shadow);
 }
 
+/* The duel prompt box is a messenger pill: fully round, with a round send button. */
+[data-style] .composer-pill [data-slot="input-group"] { border-radius: 1.5rem; background: var(--card); height: auto; }
+[data-style] .composer-pill [data-slot="button"] { border-radius: 9999px; box-shadow: none; }
+/* Focus: a clean primary border instead of the default glow ring. */
+[data-style] .composer-pill [data-slot="input-group"]:has(:focus-visible) { border-color: var(--primary); box-shadow: var(--crit-shadow); }
+
 .dark {
   --rarity-common: oklch(0.75 0.01 250);
   --rarity-uncommon: oklch(0.8 0.17 150);

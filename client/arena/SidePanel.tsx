@@ -170,7 +170,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
         <ConversationScrollButton />
         <FollowLatest version={`${turn.deadline}:${turn.revealed}:${building}:${!!round.verdict}:${spiedText?.length}`} />
       </Conversation>
-      {composer && <div className="border-t bg-card p-2">{composer}</div>}
+      {composer && <div className="px-2 pb-2">{composer}</div>}
       </div>
     </section>
   );
