@@ -20,6 +20,11 @@ export function App() {
   const room = state?.room;
   const code = royale?.code ?? room?.code;
   const viewing = royale?.me === "viewer" || state?.side === "viewer";
+  // Battle Royale gets its own CritUI theme. Set on <body> so portals (tooltips, toasts) follow.
+  const inRoyale = !!royale;
+  useEffect(() => {
+    document.body.dataset.style = inRoyale ? "storm" : "brick";
+  }, [inRoyale]);
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
 
   useEffect(() => setCopied(undefined), [code]);
