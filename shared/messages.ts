@@ -1,18 +1,22 @@
+import type { RoyaleState } from "./royale.ts";
 import type { Item, Room, Side, Task } from "./game.ts";
 import type { GameSummary, ReplayTurn } from "./replay.ts";
 
-export type LobbyRoom = { code: string; host: string; guest?: string };
+export type LobbyRoom = { code: string; host: string; guest?: string; royale?: { count: number; started: boolean } };
 
 export type Typing = { type: "typing"; deadline: number; length: number };
 
 export type Command =
   | { type: "resume"; code: string; token: string }
   | { type: "history"; gameId?: number }
-  | { type: "create"; name: string }
+  | { type: "create"; name: string; mode?: "duel" | "royale" }
   | { type: "join"; name: string; code: string }
   | { type: "watch"; code: string }
   | { type: "leave" }
   | { type: "ready" }
+  | { type: "start" }
+  | { type: "skip"; deadline: number }
+  | { type: "vote"; deadline: number; choices: number[] }
   | { type: "item"; item: Item; deadline: number; text?: string }
   | Typing
   | { type: "typing"; deadline: number; text: string }
@@ -50,6 +54,7 @@ export type ServerMessage =
   | Typing
   | { type: "spy"; deadline: number; text: string }
   | Snapshot
+  | RoyaleState
   | { type: "rooms"; rooms: LobbyRoom[] }
   | { type: "hello"; live: boolean; turnSeconds: number }
   | { type: "error"; message: string }

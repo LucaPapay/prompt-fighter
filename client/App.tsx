@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Side } from "../shared/game";
+import { Royale } from "./arena/Royale";
 import { Arena } from "./arena/Arena";
 import { GameHistory } from "./lobby/GameHistory";
 import { invitation } from "./session";
@@ -14,12 +15,14 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
 export function App() {
-  const { state, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
+  const { state, royale, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
   const [copied, setCopied] = useState<"code" | "watch" | "join">();
   const room = state?.room;
+  const code = royale?.code ?? room?.code;
+  const viewing = royale?.me === "viewer" || state?.side === "viewer";
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
 
-  useEffect(() => setCopied(undefined), [room?.code]);
+  useEffect(() => setCopied(undefined), [code]);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(undefined), 1800);
@@ -27,8 +30,8 @@ export function App() {
   }, [copied]);
 
   async function copy(mode: "code" | "join" | "watch") {
-    if (!room) return;
-    const text = mode === "code" ? room.code : invitation(room.code, mode);
+    if (!code) return;
+    const text = mode === "code" ? code : invitation(code, mode);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(mode);
@@ -38,30 +41,32 @@ export function App() {
   }
 
   return (
-    <main inert={!connected && !!state} className="flex h-dvh flex-col gap-4 p-4">
+    <main inert={!connected && !!code} className="flex h-dvh flex-col gap-4 p-4">
       <header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
         {!connected && <OnlineStatusBadge status="away" label="Verbinden …" />}
-        {state?.side === "viewer" && <Badge variant="outline">Zuschauermodus</Badge>}
+        {viewing && <Badge variant="outline">Zuschauermodus</Badge>}
         {state?.offline.map((side) => <Badge key={side} variant="secondary">{player(side)?.name} · Platz reserviert</Badge>)}
         <div className="ml-auto flex items-center gap-2">
-          {connected && (!room?.game || room.game.status === "finished") && (
+          {connected && !royale && (!room?.game || room.game.status === "finished") && (
             <GameHistory games={games} replay={replay} error={historyError} send={send} />
           )}
-          {room && !room.players[1] && state?.side !== "viewer" && (
+          {!viewing && (royale ? royale.phase === "lobby" : room && !room.players[1]) && (
             <Button variant="outline" onClick={() => copy("join")}>{copied === "join" ? "Kopiert" : "Einladungslink kopieren"}</Button>
           )}
-          {room && <Button variant="outline" onClick={() => copy("watch")}>
+          {code && <Button variant="outline" onClick={() => copy("watch")}>
             {copied === "watch" ? "Kopiert" : "Zuschauerlink kopieren"}
           </Button>}
-          {room && <Button variant="ghost" disabled={!connected} onClick={() => send({ type: "leave" })}>Verlassen</Button>}
-          {!state && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen</a></Button>}
+          {code && <Button variant="ghost" disabled={!connected} onClick={() => send({ type: "leave" })}>Verlassen</Button>}
+          {!code && <Button variant="outline" asChild><a href="/bluff">Echt KI? spielen</a></Button>}
         </div>
       </header>
       <Separator />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      {!state ? (
+      {royale ? (
+        <Royale state={royale} live={live} send={send} offset={offset} copied={copied === "code"} onCopy={() => copy("code")} />
+      ) : !state ? (
         <Lobby rooms={rooms} connected={connected} live={live} turnSeconds={turnSeconds} send={send} />
       ) : !state.room.game ? (
         <WaitingRoom room={state.room} me={state.side} player={player} send={send} copied={copied === "code"} onCopy={() => copy("code")} />

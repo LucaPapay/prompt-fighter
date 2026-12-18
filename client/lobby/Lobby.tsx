@@ -1,11 +1,17 @@
 import { useState } from "react";
 import type { Command, LobbyRoom } from "../../shared/messages";
+import { maxPlayers, minPlayers } from "../../shared/royale";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { ServerCard } from "@/components/server-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+
+function locked(room: LobbyRoom) {
+  return room.royale ? room.royale.started || room.royale.count >= maxPlayers : !!room.guest;
+}
 
 export function Lobby({ rooms, connected, live, turnSeconds, send }: {
   rooms: LobbyRoom[];
@@ -14,6 +20,7 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
   turnSeconds: number;
   send: (command: Command) => void;
 }) {
+  const [mode, setMode] = useState<"duel" | "royale">("duel");
   const [name, setName] = useState("");
   const invitation = new URLSearchParams(location.search).get("join")?.trim().toUpperCase();
   const [code, setCode] = useState(invitation ?? "");
@@ -30,14 +37,22 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
       <Card>
         <CardHeader>
           <CardTitle>Lobby</CardTitle>
-          <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Duell. Jede Runde hat drei Züge mit je {turnSeconds} Sekunden.</CardDescription>
-          <CardDescription>Beide erhalten ein zufälliges Startitem. Wer in Zug 1 die Challenge am Rad gewinnt, bekommt ein weiteres Item.</CardDescription>
-          {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die originellste vollständige Umsetzung gewinnt.</CardDescription>}
+          <ButtonGroup aria-label="Spielmodus">
+            <Button aria-pressed={mode === "duel"} variant={mode === "duel" ? "default" : "outline"} onClick={() => setMode("duel")}>Duell</Button>
+            <Button aria-pressed={mode === "royale"} variant={mode === "royale" ? "default" : "outline"} onClick={() => setMode("royale")}>Battle Royale</Button>
+          </ButtonGroup>
+          <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Spiel. Jede Runde hat drei Züge mit je {turnSeconds} Sekunden.</CardDescription>
+          {mode === "royale" ? (
+            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Vor Zug 2 und 3 ergänzt der Game Master die Vorgaben. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
+          ) : <>
+            <CardDescription>Beide erhalten ein zufälliges Startitem. Wer in Zug 1 die Challenge am Rad gewinnt, bekommt ein weiteres Item.</CardDescription>
+            {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die originellste vollständige Umsetzung gewinnt.</CardDescription>}
+          </>}
         </CardHeader>
         <CardContent className="grid gap-4">
           <Label htmlFor="name">Spielername</Label>
           <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" maxLength={30} />
-          <Button disabled={!canPlay} onClick={() => send({ type: "create", name })}>Raum erstellen</Button>
+          <Button disabled={!canPlay} onClick={() => send({ type: "create", name, mode })}>Raum erstellen</Button>
           <Separator />
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); join(joinCode); }}>
             <Label htmlFor="code">Raumcode</Label>
@@ -45,8 +60,8 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
             {connected && joinCode && !target && (joinCode.length >= 6 || invitation === joinCode) && (
               <CardDescription>Raum nicht gefunden oder bereits abgelaufen.</CardDescription>
             )}
-            {target?.guest && <CardDescription>Dieser Raum ist voll. Zuschauen ist weiterhin möglich.</CardDescription>}
-            <Button variant="outline" disabled={!canPlay || !target || !!target.guest}>Raum beitreten</Button>
+            {target && locked(target) && <CardDescription>Dieser Raum ist voll oder spielt bereits. Zuschauen ist weiterhin möglich.</CardDescription>}
+            <Button variant="outline" disabled={!canPlay || !target || locked(target)}>Raum beitreten</Button>
             {target && <Button type="button" variant="secondary" onClick={() => send({ type: "watch", code: joinCode })}>
               Zuschauen
             </Button>}
@@ -63,16 +78,19 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
           {!rooms.length && (
             <CardDescription>{connected ? "Derzeit sind keine Räume offen." : "Verbindung wird hergestellt …"}</CardDescription>
           )}
-          {rooms.map(({ code, host, guest }) => (
-            <div key={code} className="flex items-center gap-2">
-              <ServerCard className="flex-1" name={guest ? `${host} gegen ${guest}` : host} mode={code}
-                status={guest ? "full" : "online"} players={guest ? 2 : 1} maxPlayers={2}
-                onJoin={canPlay ? () => join(code) : undefined} />
-              <Button variant="outline" aria-label={`Zuschauen in Raum ${code}`} onClick={() => send({ type: "watch", code })}>
-                Zuschauen
-              </Button>
-            </div>
-          ))}
+          {rooms.map((room) => {
+            const { code, host, guest, royale } = room;
+            return (
+              <div key={code} className="flex items-center gap-2">
+                <ServerCard className="flex-1" name={guest ? `${host} gegen ${guest}` : host} mode={royale ? `Battle Royale · ${code}${royale.started ? " · Läuft" : ""}` : `Duell · ${code}`}
+                  status={locked(room) ? "full" : "online"} players={royale?.count ?? (guest ? 2 : 1)} maxPlayers={royale ? maxPlayers : 2}
+                  onJoin={canPlay ? () => join(code) : undefined} />
+                <Button variant="outline" aria-label={`Zuschauen in Raum ${code}`} onClick={() => send({ type: "watch", code })}>
+                  Zuschauen
+                </Button>
+              </div>
+            );
+          })}
         </CardContent>
       </Card>
     </div>

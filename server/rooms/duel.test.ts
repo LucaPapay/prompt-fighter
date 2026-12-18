@@ -58,7 +58,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
     doGenerate: async ({ prompt }) => {
       const constraint = JSON.stringify(prompt.at(-1)).includes("Rückspiegel")
         ? "Der Rückspiegel soll sich bei Nacht umstellen." : "Ich brauche einen Rückspiegel.";
-      const idea = { constraint, alreadyInFirst: false, alreadyInSecond: false };
+      const idea = { constraint, alreadyInAny: false };
       return { content: [{ type: "text", text: JSON.stringify(idea) }], warnings: [], ...finish };
     },
   });
@@ -144,7 +144,7 @@ test("one shared request follows both finished builds before the next timer star
     doGenerate: async ({ prompt }) => {
       await gate.promise;
       const constraint = JSON.stringify(prompt.at(-1)).includes(first) ? second : first;
-      const idea = { constraint, alreadyInFirst: false, alreadyInSecond: false };
+      const idea = { constraint, alreadyInAny: false };
       return { content: [{ type: "text", text: JSON.stringify(idea) }], warnings: [], ...finish };
     },
   });
@@ -175,7 +175,7 @@ test("one shared request follows both finished builds before the next timer star
 
 test("a repeated request is retried and an unavailable game master cannot strand the room", async (t) => {
   const duplicate = "Auch bei Dunkelheit muss der Weg erkennbar sein.";
-  const result = { constraint: duplicate, alreadyInFirst: false, alreadyInSecond: false };
+  const result = { constraint: duplicate, alreadyInAny: false };
   const master = new MockLanguageModelV4({
     doGenerate: { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish },
   });

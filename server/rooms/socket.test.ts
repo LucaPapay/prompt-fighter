@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { on, once } from "node:events";
 import { createServer } from "node:http";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../../shared/messages.ts";
 import { attachGameServer } from "../socket.ts";
 import { openStore } from "../storage/store.ts";
 
-test("watching and rejoining a full room preserve both seats and the hidden submission", { timeout: 5000 }, async (t) => {
+async function setup(t: TestContext) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const server = createServer();
   attachGameServer(server, {}, openStore(":memory:"));
@@ -39,6 +39,48 @@ test("watching and rejoining a full room preserve both seats and the hidden subm
     return { ws, next, send: (command: ClientMessage) => ws.send(JSON.stringify(command)) };
   }
 
+  return connect;
+}
+
+test("a Battle Royale room accepts ten seats, keeps spectators separate and locks joins at launch", { timeout: 5000 }, async (t) => {
+  const connect = await setup(t);
+  const host = await connect();
+  host.send({ type: "create", name: "Host", mode: "royale" });
+  const { code } = await host.next("seat");
+  for (let i = 1; i < 10; i++) {
+    const guest = await connect();
+    guest.send({ type: "join", code, name: "Guest " + i });
+    await guest.next("seat");
+    guest.send({ type: "ready" });
+    while (!(await guest.next("royale")).players[i].ready) continue;
+  }
+  const viewer = await connect();
+  const lobby = await viewer.next("rooms");
+  assert.equal(lobby.rooms[0].royale?.count, 10);
+  viewer.send({ type: "join", code, name: "Extra" });
+  assert.match((await viewer.next("error")).message, /voll/);
+  viewer.send({ type: "watch", code });
+  assert.equal((await viewer.next("royale")).me, "viewer");
+  host.send({ type: "start" });
+  assert.equal((await viewer.next("royale")).phase, "prompt");
+  const late = await connect();
+  assert.ok((await late.next("rooms")).rooms[0].royale?.started);
+});
+
+test("leaving the last seat removes the room and lets the same connection create a duel", { timeout: 5000 }, async (t) => {
+  const connect = await setup(t);
+  const host = await connect();
+  host.send({ type: "create", name: "Host", mode: "royale" });
+  await host.next("royale");
+  host.send({ type: "leave" });
+  await host.next("closed");
+  assert.deepEqual((await host.next("rooms")).rooms, []);
+  host.send({ type: "create", name: "Host", mode: "duel" });
+  assert.equal((await host.next("state")).side, "A");
+});
+
+test("watching and rejoining a full room preserve both seats and the hidden submission", { timeout: 5000 }, async (t) => {
+  const connect = await setup(t);
   const a = await connect();
   a.send({ type: "create", name: "Ada" });
   const { code } = await a.next("seat");

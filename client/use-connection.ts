@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browserKey, clearInvitation, rememberSeat, returnCommand } from "./session";
 import type { ClientMessage, Command, Draft, LobbyRoom, ServerMessage, Snapshot } from "../shared/messages";
+import type { RoyaleState } from "../shared/royale";
 import type { GameSummary } from "../shared/replay";
 
 type Drafts = Partial<Record<Draft["side"], Draft>>;
@@ -20,6 +21,7 @@ function updateMask(previous: string, length: number) {
 }
 
 export function useConnection() {
+  const [royale, setRoyale] = useState<RoyaleState>();
   const [state, setState] = useState<Snapshot>();
   const [spyText, setSpyText] = useState("");
   const [opponentMask, setOpponentMask] = useState("");
@@ -98,6 +100,16 @@ export function useConnection() {
           case "draft":
             setDrafts((current) => ({ ...current, [msg.side]: msg }));
             break;
+          case "royale":
+            if (msg.me === "viewer") {
+              rememberSeat({ type: "watch", code: msg.code });
+              clearInvitation();
+            }
+            setRoyale(msg);
+            setConnected(true);
+            setOffset(msg.now - Date.now());
+            setError("");
+            break;
           case "state": {
             if (msg.side === "viewer" && !latest.current) {
               rememberSeat({ type: "watch", code: msg.room.code });
@@ -116,6 +128,7 @@ export function useConnection() {
             rememberSeat();
             clearInvitation();
             setConnected(true);
+            setRoyale(undefined);
             apply(undefined);
             setError(msg.message);
             break;
@@ -166,5 +179,5 @@ export function useConnection() {
     ws.send(JSON.stringify(message));
   }, []);
 
-  return { state, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send };
+  return { state, royale, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send };
 }
