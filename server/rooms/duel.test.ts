@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import type { Side } from "../../shared/game.ts";
+import type { ServerMessage } from "../../shared/messages.ts";
+import { latestHtml } from "../rounds/game.ts";
+import { createDuel } from "./duel.ts";
+import { createRoom, joinRoom } from "./rooms.ts";
+
+const finish = {
+  finishReason: { unified: "stop", raw: "stop" },
+  usage: {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 10, text: 10, reasoning: 0 },
+  },
+} as const;
+
+function play(t: TestContext, jury?: MockLanguageModelV4) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const room = createRoom("DUEL", "Ada");
+  joinRoom(room, "Ben");
+  const messages: ServerMessage[] = [];
+  const builder = new MockLanguageModelV4({
+    doStream: async ({ prompt }) => {
+      const input = JSON.stringify(prompt.at(-1));
+      const body = input.includes("Blue") ? "<p>Blue</p>" : "<p>Red</p>";
+      const javascript = input.includes("Broken") ? "function (" : "";
+      return {
+        stream: simulateReadableStream({
+          initialDelayInMs: null,
+          chunkDelayInMs: null,
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "1" },
+            { type: "text-delta", id: "1", delta: JSON.stringify({ reply: "OK", body, css: "", javascript }) },
+            { type: "text-end", id: "1" },
+            { type: "finish", ...finish },
+          ],
+        }),
+      };
+    },
+  });
+  const duel = createDuel(room, () => {}, builder, 60_000, jury);
+  t.after(() => duel.close("A"));
+  duel.seats.set("B", (message) => messages.push(message));
+  duel.handle("A", { type: "ready" });
+  duel.handle("B", { type: "ready" });
+  const game = room.game!;
+  const round = game.rounds[0];
+  function submit(side: Side, text: string) {
+    duel.handle(side, { type: "prompt", deadline: round.turns.at(-1)!.deadline, text });
+  }
+  async function advance(ms: number) {
+    t.mock.timers.tick(ms);
+    await setImmediate();
+  }
+  return { game, round, submit, messages, advance };
+}
+
+test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
+  const { round, submit, messages, advance } = play(t);
+  submit("A", "Blue");
+  submit("B", " ");
+  assert.doesNotMatch(JSON.stringify(messages), /Blue/);
+  await advance(1000);
+  submit("B", "Red");
+  assert.ok(round.turns[0].revealed);
+  await advance(0);
+  assert.match(round.turns[0].entries.A.html!, /Blue/);
+  assert.match(round.turns[0].entries.B.html!, /Red/);
+  submit("B", "Blue");
+  await advance(59_000);
+  assert.equal(round.turns[1].revealed, false);
+  await advance(1000);
+  assert.equal(round.turns[1].entries.A.agentReply, undefined);
+  assert.match(round.turns[1].entries.B.html!, /Blue/);
+});
+
+test("broken generated scripts leave the last good page intact while the other player advances", async (t) => {
+  const { round, submit, advance } = play(t);
+  submit("A", "Blue");
+  submit("B", "Red");
+  await advance(100);
+  submit("A", "Broken");
+  submit("B", "Blue");
+  await advance(100);
+  await advance(500);
+  assert.match(round.turns[1].entries.A.agentReply!, /fehlgeschlagen/);
+  assert.match(latestHtml(round, "A")!, /Blue/);
+  assert.match(latestHtml(round, "B")!, /Blue/);
+  assert.equal(round.turns.at(-1)!.number, 3);
+});
+
+test("a jury outage pauses the round with both builds and awards exactly one win on recovery", async (t) => {
+  let available = false;
+  const jury = new MockLanguageModelV4({
+    doGenerate: async () => {
+      if (!available) throw new Error("Offline");
+      const result = { functionality: "second", usability: "first", design: "first", reason: "Alle Etagen sind erreichbar." };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
+    },
+  });
+  const { game, round, submit, advance, messages } = play(t, jury);
+  for (let turn = 1; turn <= 3; turn++) {
+    await advance(1000);
+    submit("A", "Blue");
+    submit("B", "Red");
+    await advance(0);
+  }
+  await advance(500);
+  assert.equal(game.status, "playing");
+  assert.equal(game.scoreA + game.scoreB, 0);
+  assert.match(latestHtml(round, "A")!, /Blue/);
+  assert.match(latestHtml(round, "B")!, /Red/);
+  assert.equal(messages.at(-1)?.type, "error");
+  const pair = JSON.stringify(jury.doGenerateCalls[0].prompt);
+  available = true;
+  await advance(15_000);
+  assert.equal(JSON.stringify(jury.doGenerateCalls.at(-1)!.prompt), pair);
+  assert.equal(round.verdict?.winnerSide, pair.indexOf("Blue") > pair.indexOf("Red") ? "A" : "B");
+  assert.equal(game.status, "between-rounds");
+  assert.equal(game.scoreA + game.scoreB, 1);
+});

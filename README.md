@@ -14,13 +14,13 @@ pnpm dev
 Open the printed URL in two desktop tabs. Create a room, join it from the second tab with the six-character code and click **Bereit** on both sides. For a faster local game, run `TURN_SECONDS=10 pnpm dev`.
 
 - **Local demo** runs without credentials. Each task has a small interactive example. Try “Dunkelmodus, große Schrift, Animation, Neustart” or switch the button color with “rot” or “grün”. The demo counts the four optional features. It breaks ties by lot.
-- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Optionally set `OPENAI_MODEL` (default `gpt-4.1-mini`). This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
+- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players use `OPENAI_MODEL` (default `gpt-4.1-mini`). The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
 
 ## How a turn works
 
-Each player can submit once. The server hides prompts until the shared deadline, then runs the submitted requests in parallel. Each agent sees only its own round history. A missed submission keeps the last build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
+Each player can submit once. The server hides prompts until both players submit or time runs out, whichever comes first. It then runs the submitted requests in parallel. Each agent sees only its own round history. A missed submission skips generation. The server retries a failed or invalid generation once unless the provider reports a permanent error. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
 
-After turn three, the judge compares the task and two anonymous final documents. The sole submitted build wins by default. If both builds are empty, a coin flip decides the round. Both players confirm the next round or rematch. Each round starts with a different task and fresh chats.
+After turn three, the judge compares the task and two anonymous final documents. Functionality takes priority, followed by usability and design. If judging fails after a retry, both builds and the score stay in place. The server retries after 15 seconds, doubling the delay up to five minutes while the room remains open. The sole submitted build wins by default. If both builds are empty, a coin flip decides the round. Both players confirm the next round or rematch. Each round starts with a different task and fresh chats.
 
 ## Development
 

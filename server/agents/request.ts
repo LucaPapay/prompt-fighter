@@ -1,4 +1,4 @@
-import { setTimeout as delay } from "node:timers/promises";
+import timers from "node:timers/promises";
 import { APICallError } from "ai";
 
 // Retry the whole operation, including streamed output validation. SDK retries
@@ -31,13 +31,13 @@ export async function requestModel<T>(
       roomSignal.throwIfAborted();
       const permanent = APICallError.isInstance(error) && !error.isRetryable;
       if (attemptNumber === 0 && !permanent) {
-        await delay(500, undefined, { signal: roomSignal });
+        await timers.setTimeout(500, undefined, { signal: roomSignal });
         continue;
       }
       if (!onPause) throw error;
       // Only the jury waits for recovery. Keep the same anonymous pair.
       onPause(pauseSeconds);
-      await delay(pauseSeconds * 1000, undefined, { signal: roomSignal });
+      await timers.setTimeout(pauseSeconds * 1000, undefined, { signal: roomSignal });
       pauseSeconds = Math.min(300, pauseSeconds * 2);
     }
   }
