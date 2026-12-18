@@ -9,7 +9,26 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["node", "vite/client"]
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "paths": {
+      "@/*": [
+        "./client/*"
+      ]
+    }
   },
-  "include": ["client/**/*", "shared/**/*", "server/**/*", "vite.config.ts"]
+  "include": [
+    "client/**/*",
+    "shared/**/*",
+    "server/**/*",
+    "vite.config.ts"
+  ]
 }
