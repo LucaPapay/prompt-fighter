@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
-import type { Entry, Player, Round, Side, Turn } from "../../shared/game";
+import { affected } from "../../shared/items";
+import { items, type Entry, type Player, type Round, type Side, type Turn } from "../../shared/game";
 import type { Draft, Snapshot } from "../../shared/messages";
 import { currentDraft, isBuilding } from "../preview/preview";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
@@ -40,7 +41,7 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText }: {
   side: Side;
   wins: number;
   me: Snapshot["side"];
@@ -50,19 +51,27 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   drafts: Partial<Record<Side, Draft>>;
   preview?: string;
   submitted: boolean;
+  expired: boolean;
+  spiedText?: string;
 }) {
   const building = isBuilding(turn, side);
   const draft = currentDraft(turn, drafts, side);
   const status = round.verdict ? (round.verdict.winnerSide === side ? "Sieg" : "Niederlage")
     : building ? "Agent arbeitet" : !turn.revealed && submitted ? "Abgegeben"
-    : turn.revealed ? "Wartet" : "Schreibt";
+    : turn.revealed ? "Wartet" : expired ? "Zeit abgelaufen" : "Schreibt";
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
     <section aria-label={`Spieler ${side}`} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_minmax(0,0.6fr)] gap-3">
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
-        <Badge variant="outline">{wins} {wins === 1 ? "Sieg" : "Siege"}</Badge>
+        <div className="flex max-w-2/3 flex-wrap justify-end gap-1">
+          {turn.entries[side].poweredUp && <Badge>Power-up aktiv</Badge>}
+          {items.filter((item) => affected(turn, side, item)).map((item) => (
+            <Badge key={item} variant="secondary">{item === "Power-up" ? "Power-up vorgemerkt" : item}</Badge>
+          ))}
+          <Badge variant="outline">{wins} {wins === 1 ? "Sieg" : "Siege"}</Badge>
+        </div>
       </PlayerCard>
 
       <WebPreview>
@@ -71,7 +80,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
 
       <Conversation className="rounded-lg border" aria-label={`Chat ${side}`} initial="instant" resize="instant">
         <ConversationContent>
-          {visible.length === 0 && (
+          {visible.length === 0 && spiedText === undefined && (
             <ConversationEmptyState title={side === me ? "Noch keine Nachricht" : "Verdeckt"}
               description={side === me ? "Ihr Prompt erscheint hier." : "Der Prompt bleibt verdeckt, bis beide abgegeben haben oder die Zeit abläuft."} />
           )}
@@ -100,9 +109,17 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
               </div>
             );
           })}
+          {spiedText !== undefined && (
+            <Message from="user">
+              <MessageContent>
+                <Badge variant="outline">Spion · {submitted ? "Abgegeben" : "Live"}</Badge>
+                <p className="whitespace-pre-wrap wrap-anywhere">{spiedText || "Warten auf die ersten Zeichen …"}</p>
+              </MessageContent>
+            </Message>
+          )}
         </ConversationContent>
         <ConversationScrollButton />
-        <FollowLatest version={`${turn.deadline}:${turn.revealed}:${building}:${!!round.verdict}`} />
+        <FollowLatest version={`${turn.deadline}:${turn.revealed}:${building}:${!!round.verdict}:${spiedText?.length}`} />
       </Conversation>
     </section>
   );

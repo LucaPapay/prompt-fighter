@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
+import { affected, deadlineFor } from "../../shared/items";
+import { Inventory } from "./Inventory";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -23,11 +25,12 @@ function useNow() {
   return now;
 }
 
-export function Arena({ state, game, player, drafts, live, offset, send }: {
+export function Arena({ state, game, player, drafts, spyText, live, offset, send }: {
   state: Snapshot;
   game: Game;
   player: (side: Side) => Player | undefined;
   drafts: Partial<Record<Side, Draft>>;
+  spyText: string;
   live: boolean;
   offset: number;
   send: (command: Command) => void;
@@ -43,10 +46,17 @@ export function Arena({ state, game, player, drafts, live, offset, send }: {
   // Each new turn starts with an empty prompt box.
   useEffect(() => setPrompt(""), [turn?.deadline]);
 
+  const monitored = turn && !viewing && !turn.revealed && !mine?.prompt && affected(turn, me, "Spion");
+  const deadline = turn?.deadline;
+  useEffect(() => {
+    if (monitored && deadline !== undefined) send({ type: "typing", text: prompt, deadline });
+  }, [monitored, deadline, prompt, send]);
+
   if (!round || !turn) return null;
 
-  const ms = Math.min(state.turnMs, Math.max(0, turn.deadline - offset - now));
-  const locked = viewing || !!mine?.prompt || turn.revealed || ms === 0;
+  const serverNow = now + offset;
+  const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
+  const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
   const judging = turn.number === 3 && Object.values(turn.entries)
     .every((entry) => !entry.prompt || entry.html !== undefined);
   const ready = !viewing && player(me)?.ready;
@@ -69,15 +79,32 @@ export function Arena({ state, game, player, drafts, live, offset, send }: {
           <CardAction><Badge variant="secondary">Zug {turn.number}/3</Badge></CardAction>
         </CardHeader>
         {!turn.revealed && (
-          <CardContent><Progress value={ms / state.turnMs * 100} aria-label="Verbleibende Zeit" /></CardContent>
+          <CardContent className="grid grid-cols-2 gap-4">
+            {sides.map((side) => {
+              const ms = remaining(side);
+              const total = state.turnMs + Math.max(0, deadlineFor(turn, side) - turn.deadline);
+              return (
+                <div key={side} className="flex items-center gap-2">
+                  <Badge variant="outline">{side} · {room.submitted[side] ? "Abgegeben" : `${Math.ceil(ms / 1000)} s`}</Badge>
+                  <Progress value={room.submitted[side] ? 0 : Math.min(100, ms / total * 100)} aria-label={`Restzeit ${side}`} />
+                </div>
+              );
+            })}
+          </CardContent>
         )}
       </Card>
+
+      {!turn.revealed && !viewing && (
+        <Inventory key={turn.deadline} player={player(me)!} round={round} submitted={room.submitted} now={serverNow} send={send} />
+      )}
 
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
         {sides.map((side) => (
           <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
             preview={previewDocument(round, turn, drafts, side)}
-            submitted={room.submitted[side]} />
+            spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
+              ? turn.entries[side].prompt ?? spyText : undefined}
+            expired={remaining(side) === 0} submitted={room.submitted[side]} />
         ))}
       </div>
 
@@ -109,7 +136,8 @@ export function Arena({ state, game, player, drafts, live, offset, send }: {
           <PromptInputFooter>
             <PromptInputTools>
               <CardDescription>
-                {room.opponentSubmitted && "Gegenseite hat abgegeben"}
+                {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
+                  : room.opponentSubmitted && "Gegenseite hat abgegeben"}
               </CardDescription>
             </PromptInputTools>
             <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />

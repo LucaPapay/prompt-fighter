@@ -14,18 +14,29 @@ pnpm dev
 Open the printed URL in two desktop tabs. Enter a player name in each tab and create a room in the first one. In the second tab, click **Beitreten** next to the open room or enter its six-character code. Click **Bereit** on both sides. Anyone in the lobby can click **Zuschauen** to watch a waiting or full room without a name. Viewers see both previews, chats after reveal and results, and can leave without interrupting play. For a faster local game, run `TURN_SECONDS=10 pnpm dev`.
 
 - **Local demo** runs without credentials. Each task has a small interactive example. Try “Dunkelmodus, große Schrift, Animation, Neustart” or switch the button color with “rot” or “grün”. The demo counts the four optional features. It breaks ties by lot.
-- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players use `OPENAI_MODEL` (default `gpt-6-luna`). The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
+- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players start with `OPENAI_MODEL` (default `gpt-6-luna`). Power-up selects `OPENAI_POWER_MODEL` (default `gpt-6.1-terra`) for one turn and can cost more per token. The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
 
 ## How a turn works
 
-Each player can submit once. The server hides prompts until both players submit or time runs out, whichever comes first. It then runs the submitted requests in parallel. Each agent sees only its own round history. A missed submission skips generation. The server retries a failed or invalid generation once unless the provider reports a permanent error. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
+Each player can submit once. Except for Spion, prompts stay hidden until each player has submitted or reached their own deadline. It then runs the submitted requests in parallel. Each agent sees only its own round history. A missed submission skips generation. Both agents share a 45-second clock and each gets up to 6,000 output tokens, including one possible retry. GPT-6 builds use low reasoning effort. A permanent error or an interrupted generation with unknown remaining budget ends that attempt. A missed turn or failed generation keeps the last successful build. Both chats and both previews stay visible. Drafts show markup and styles as they arrive. Scripts run only in the completed sandboxed previews.
 
 After turn three, the judge compares the task and two anonymous final documents. Functionality takes priority, followed by usability and design. If judging fails after a retry, both builds and the score stay in place. The server retries after 15 seconds, doubling the delay up to five minutes while the room remains open. The sole submitted build wins by default. If both builds are empty, a coin flip decides the round. Both players confirm the next round or rematch. Each round starts with a different task and fresh chats.
+
+## Items
+
+Each player gets one random item at the start of turn two of every round. Inventories are private and carry over across rounds and rematches in the same room. Players can use several saved items during one prompt window. Both submissions still trigger immediate reveal.
+
+- **Spion** shows the opponent’s current prompt live for this turn. Unsubmitted text is never stored or sent to viewers.
+- **Sabotage** appends up to ten words (200 characters) at reveal. It can be armed before or after the opponent submits. A missed turn stays empty.
+- **Zeitdruck** sets the opponent’s running clock to exactly 20 seconds, even if less time remains.
+- **Zeitpolster** adds 60 seconds to your own running clock.
+- **Zurückspulen** makes the opponent’s third build start from the first version if both previous builds succeeded. The second version remains in the chat history.
+- **Power-up** switches to the larger model for the next turn, even across rounds. The same time and token limits apply. In the local demo there is no model to upgrade.
 
 ## Development
 
 - Vite serves the React and shadcn/ui client (`client/`, `@/` alias) and attaches the WebSocket game API at `/ws`. See `shared/messages.ts` for the protocol. No separate HTTP gameplay API is needed.
-- The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
+- The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, inventories, item uses, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
 - Active connections and timers live in memory. When a player leaves, reloads or disconnects, the room closes for everyone. Saved games survive a restart, but resuming play is not implemented yet.
 - `pnpm server` runs the WebSocket server alone on `ws://127.0.0.1:3001/ws` using shell environment variables. It is independent of the Vite session.
 - `pnpm test` runs offline model and AI SDK tests. `pnpm build` type-checks both sides and bundles the client. `pnpm exec vite preview` serves the build with the same game API.

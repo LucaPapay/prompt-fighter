@@ -3,7 +3,8 @@ import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import type { Side } from "../../shared/game.ts";
+import { deadlineFor } from "../../shared/items.ts";
+import type { Item, Side } from "../../shared/game.ts";
 import type { ServerMessage } from "../../shared/messages.ts";
 import { latestHtml } from "../rounds/game.ts";
 import { openStore } from "../storage/store.ts";
@@ -43,9 +44,10 @@ function play(t: TestContext, jury?: MockLanguageModelV4) {
       };
     },
   });
+  const powerModel = new MockLanguageModelV4({ doStream: (options) => builder.doStream(options) });
   const store = openStore(":memory:");
   const storage = store.startRoom(room);
-  const duel = createDuel(room, () => {}, { model: builder, judgeModel: jury, turnMs: 60_000, storage });
+  const duel = createDuel(room, () => {}, { model: builder, powerModel, judgeModel: jury, turnMs: 60_000, storage });
   t.after(() => {
     duel.close("A");
     store.close();
@@ -55,14 +57,18 @@ function play(t: TestContext, jury?: MockLanguageModelV4) {
   duel.handle("B", { type: "ready" });
   const game = room.game!;
   const round = game.rounds[0];
+  const current = () => room.game!.rounds.at(-1)!.turns.at(-1)!;
+  function use(side: Side, item: Item, text?: string) {
+    duel.handle(side, { type: "item", deadline: current().deadline, item, text });
+  }
   function submit(side: Side, text: string) {
-    duel.handle(side, { type: "prompt", deadline: round.turns.at(-1)!.deadline, text });
+    duel.handle(side, { type: "prompt", deadline: current().deadline, text });
   }
   async function advance(ms: number) {
     t.mock.timers.tick(ms);
     await setImmediate();
   }
-  return { duel, game, round, submit, messages, advance, history: () => store.history(storage.id) };
+  return { duel, game, round, submit, use, current, builder, powerModel, messages, advance, history: () => store.history(storage.id) };
 }
 
 test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
@@ -157,4 +163,128 @@ test("the server keeps a private submission through disconnect without saving th
   assert.equal(saved?.prompt, "Blue");
   assert.equal(saved.revealed, 0);
   assert.notEqual(saved.closed_at, null);
+});
+
+test("time pressure resets even a shorter clock and a missed player cannot submit during extra time", async (t) => {
+  const { duel, round, submit, use, advance } = play(t);
+  const turn = round.turns[0];
+  duel.room.players[0].inventory.push("Zeitdruck", "Zeitpolster");
+  await advance(55_000);
+  use("A", "Zeitdruck");
+  use("A", "Zeitpolster");
+  assert.equal(deadlineFor(turn, "B") - Date.now(), 20_000);
+  await advance(20_000);
+  submit("B", "Late");
+  assert.equal(turn.entries.B.prompt, undefined);
+  assert.equal(turn.revealed, false);
+  await advance(44_999);
+  submit("A", "Blue");
+  assert.equal(turn.revealed, true);
+  await advance(1);
+  assert.match(turn.entries.A.html!, /Blue/);
+  assert.equal(turn.entries.B.agentReply, undefined);
+});
+
+test("spy drafts reach only the spy, never spectators or storage, and expire after reveal", async (t) => {
+  const { duel, current, messages, use, submit, advance, history } = play(t);
+  const viewers: ServerMessage[] = [];
+  duel.watch((message) => viewers.push(message));
+  duel.room.players[1]!.inventory.push("Spion");
+  const type = (text: string) => duel.handle("A", { type: "typing", text, deadline: current().deadline });
+  type("Hidden");
+  use("B", "Spion");
+  type("Draft");
+  assert.equal(messages.at(-1)?.type, "spy");
+  assert.match(JSON.stringify(messages), /Draft/);
+  assert.doesNotMatch(JSON.stringify(history()), /Draft/);
+  submit("A", "Blue");
+  assert.match(JSON.stringify(messages.at(-1)), /Blue/);
+  assert.doesNotMatch(JSON.stringify(viewers), /Blue|Draft/);
+  submit("B", "Red");
+  await advance(100);
+  type("Hidden");
+  assert.doesNotMatch(JSON.stringify(messages), /Hidden/);
+});
+
+test("stacked sabotage changes a submitted build once and invalid additions cost no item", async (t) => {
+  const { duel, round, use, submit, advance, history } = play(t);
+  const inventory = duel.room.players[1]!.inventory;
+  inventory.push("Sabotage", "Sabotage");
+  submit("A", "Red");
+  use("B", "Sabotage", "one two three four five six seven eight nine ten eleven");
+  use("B", "Sabotage", "Paint it Blue");
+  use("B", "Sabotage", "Add controls");
+  assert.equal(inventory.length, 0);
+  assert.equal(round.turns[0].entries.A.prompt, "Red");
+  submit("B", "Red");
+  await advance(100);
+  assert.match(round.turns[0].entries.A.html!, /Blue/);
+  assert.equal(history()[0].prompt, "Red\nPaint it Blue\nAdd controls");
+});
+
+test("both inventories grow on turn two and survive the next round and rematch", async (t) => {
+  const { duel, submit, advance, history } = play(t);
+  const inventories = () => duel.room.players.map((player) => [...player!.inventory]);
+  for (let round = 1; round <= 2; round++) {
+    await advance(60_000);
+    const saved = inventories();
+    assert.deepEqual(saved.map((held) => held.length), [round, round]);
+    await advance(60_000);
+    submit("A", "Blue");
+    await advance(60_000);
+    duel.handle("A", { type: "ready" });
+    duel.handle("B", { type: "ready" });
+    assert.deepEqual(inventories(), saved);
+    assert.deepEqual(history().slice(-2).map((row) => JSON.parse(String(row.inventory))), saved);
+  }
+  assert.equal(duel.room.game!.scoreA, 0);
+});
+
+test("power-up changes only the next build for its owner across a round boundary", async (t) => {
+  const { duel, submit, use, advance, powerModel, current, history } = play(t);
+  await advance(60_000);
+  await advance(60_000);
+  duel.room.players[0].inventory.push("Power-up");
+  use("A", "Power-up");
+  submit("A", "Red");
+  await advance(60_000);
+  assert.equal(powerModel.doStreamCalls.length, 0);
+  duel.handle("A", { type: "ready" });
+  duel.handle("B", { type: "ready" });
+  assert.equal(current().entries.A.poweredUp, true);
+  submit("A", "Blue");
+  submit("B", "Red");
+  await advance(100);
+  submit("A", "Red");
+  submit("B", "Red");
+  await advance(100);
+  assert.equal(powerModel.doStreamCalls.length, 1);
+  assert.match(JSON.stringify(powerModel.doStreamCalls[0].prompt), /Blue/);
+  assert.equal(history().filter((row) => row.powered_up).length, 1);
+});
+
+test("invalid builds can only retry with the unused portion of the same output budget", async (t) => {
+  const { submit, advance, builder } = play(t);
+  submit("A", "Broken");
+  submit("B", "Red");
+  await advance(100);
+  await advance(500);
+  assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6000, 6000, 5990]);
+});
+
+test("the common build deadline ends a retry without delaying the next turn", async (t) => {
+  const { submit, advance, builder, round } = play(t);
+  const clock = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => clock.signal, { times: 1 });
+  submit("A", "Broken");
+  submit("B", "Blue");
+  await advance(100);
+  t.mock.method(builder, "doStream", () => new Promise<never>(() => {}));
+  await advance(500);
+  assert.equal(round.turns.at(-1)!.number, 1);
+  clock.abort();
+  await advance(0);
+  assert.equal(round.turns.at(-1)!.number, 2);
+  assert.match(latestHtml(round, "B")!, /Blue/);
+  assert.equal(latestHtml(round, "A"), undefined);
 });

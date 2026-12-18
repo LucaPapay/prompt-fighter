@@ -12,6 +12,7 @@ import { openStore } from "./storage/store.ts";
 export function attachGameServer(server: EventEmitter, env: Record<string, string | undefined> = process.env) {
   const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
   const model = openai?.(env.OPENAI_MODEL || "gpt-6-luna");
+  const powerModel = openai?.(env.OPENAI_POWER_MODEL || "gpt-6.1-terra");
   const judgeModel = env.OPENAI_JUDGE_MODEL ? openai?.(env.OPENAI_JUDGE_MODEL) : model;
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
@@ -97,7 +98,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
           console.error("Could not save room", cause instanceof Error ? cause.name : "Unknown error");
           return error("Der Raum konnte nicht gespeichert werden. Bitte erneut versuchen.");
         }
-        const game = createDuel(room, send, { model, judgeModel, turnMs: seconds * 1000, storage });
+        const game = createDuel(room, send, { model, judgeModel, powerModel, turnMs: seconds * 1000, storage });
         games.set(code, game);
         game.signal.addEventListener("abort", () => {
           games.delete(code);

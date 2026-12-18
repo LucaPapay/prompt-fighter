@@ -25,8 +25,9 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   const createRoom = db.prepare("INSERT INTO rooms (code, created_at) VALUES (?, ?)");
   const closeRoom = db.prepare("UPDATE rooms SET closed_at = ? WHERE id = ? AND closed_at IS NULL");
   const savePlayer = db.prepare(`
-    INSERT INTO players (room_id, side, name, ready) VALUES (?, ?, ?, ?)
-    ON CONFLICT (room_id, side) DO UPDATE SET ready = excluded.ready
+    INSERT INTO players (room_id, side, name, ready, inventory, power_up_pending) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (room_id, side) DO UPDATE SET ready = excluded.ready, inventory = excluded.inventory,
+      power_up_pending = excluded.power_up_pending
   `);
   const saveGame = db.prepare(`
     INSERT INTO games (id, room_id, score_a, score_b, current_round, status) VALUES (?, ?, ?, ?, ?, ?)
@@ -40,15 +41,15 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     ON CONFLICT (game_id, round_number) DO NOTHING
   `);
   const saveTurn = db.prepare(`
-    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed) VALUES (?, ?, ?, ?, ?)
+    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed, item_uses) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number, turn_number) DO UPDATE SET
-      deadline = excluded.deadline, revealed = excluded.revealed
+      deadline = excluded.deadline, revealed = excluded.revealed, item_uses = excluded.item_uses
   `);
   const saveEntry = db.prepare(`
-    INSERT INTO entries (game_id, round_number, turn_number, side, prompt, agent_reply, html)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO entries (game_id, round_number, turn_number, side, prompt, agent_reply, html, powered_up)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number, turn_number, side) DO UPDATE SET
-      prompt = excluded.prompt, agent_reply = excluded.agent_reply, html = excluded.html
+      prompt = excluded.prompt, agent_reply = excluded.agent_reply, html = excluded.html, powered_up = excluded.powered_up
     WHERE entries.agent_reply IS NULL
   `);
   const saveVerdict = db.prepare(`
@@ -58,7 +59,8 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
 
   function persist(state: Room, roomId: number, previous?: { game: Game; id: number }) {
     for (const player of state.players) {
-      if (player) savePlayer.run(roomId, player.side, player.name, Number(player.ready));
+      if (player) savePlayer.run(roomId, player.side, player.name, Number(player.ready), JSON.stringify(player.inventory),
+        Number(!!player.powerUpPending));
     }
 
     const game = state.game;
@@ -71,10 +73,10 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
       const task = tasksById.get(round.taskId)!;
       saveRound.run(id, round.number, task.id, task.title, task.description);
       for (const turn of round.turns) {
-        saveTurn.run(id, round.number, turn.number, turn.deadline, Number(turn.revealed));
+        saveTurn.run(id, round.number, turn.number, turn.deadline, Number(turn.revealed), JSON.stringify(turn.uses));
         for (const entry of Object.values(turn.entries)) {
           saveEntry.run(id, round.number, turn.number, entry.side,
-            entry.prompt ?? null, entry.agentReply ?? null, entry.html ?? null);
+            entry.prompt ?? null, entry.agentReply ?? null, entry.html ?? null, Number(!!entry.poweredUp));
         }
       }
       if (round.verdict) saveVerdict.run(id, round.number, round.verdict.winnerSide, round.verdict.reason);
@@ -106,7 +108,7 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     return db.prepare(`
       SELECT r.code, r.closed_at, g.id AS game_id, g.score_a, g.score_b, g.current_round, g.status,
         a.round_number, a.task_id, a.task_title, a.task_description, t.turn_number, t.deadline, t.revealed,
-        e.side, p.name, p.ready, e.prompt, e.agent_reply, e.html, v.winner_side, v.reason
+        e.side, p.name, p.ready, p.inventory, p.power_up_pending, t.item_uses, e.powered_up, e.prompt, e.agent_reply, e.html, v.winner_side, v.reason
       FROM rooms r JOIN games g ON g.room_id = r.id
       JOIN rounds a ON a.game_id = g.id
       JOIN turns t USING (game_id, round_number)

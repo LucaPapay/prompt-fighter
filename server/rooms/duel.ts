@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
-import type { Room, Side, Turn } from "../../shared/game.ts";
+import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
+import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
 import type { Command, Draft, ServerMessage, Snapshot } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
-import { bothSubmitted, latestHtml, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
+import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
@@ -14,11 +15,13 @@ export type Send = (message: ServerMessage) => void;
 type DuelOptions = {
   model?: LanguageModel;
   judgeModel?: LanguageModel;
+  powerModel?: LanguageModel;
   turnMs: number;
   storage: RoomStore;
 };
 
-export function createDuel(room: Room, host: Send, { model, judgeModel = model, turnMs, storage }: DuelOptions) {
+export function createDuel(room: Room, host: Send, { model, judgeModel = model, powerModel = model, turnMs, storage }: DuelOptions) {
+  const pool = model ? items : items.filter((item) => item !== "Power-up");
   const seats = new Map<Side, Send>([["A", host]]);
   const viewers = new Set<Send>();
   const drafts = new Map<Side, Draft>();
@@ -79,6 +82,14 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
 
   function scheduleTurn() {
     const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
+    for (const player of room.players) {
+      if (!player) continue;
+      if (player.powerUpPending) {
+        turn.entries[player.side].poweredUp = true;
+        delete player.powerUpPending;
+      }
+      if (turn.number === 2) player.inventory.push(pool[randomInt(pool.length)]);
+    }
     turn.deadline = Date.now() + turnMs;
     timer = setTimeout(() => finishIfDue(turn), turnMs);
   }
@@ -89,7 +100,7 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
     const now = Date.now();
     const jobs = revealPrompts(turn, now);
     if (!turn.revealed) {
-      timer = setTimeout(() => finishIfDue(turn), turn.deadline - now);
+      timer = setTimeout(() => finishIfDue(turn), revealAt(turn) - now);
       return;
     }
     broadcast();
@@ -105,6 +116,8 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
     const game = room.game!;
     const round = game.rounds.at(-1)!;
     const task = tasksById.get(round.taskId)!;
+    // Start both agents on the same clock, including any retry. The jury is independent.
+    const buildSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
     await Promise.all(jobs.map(async ({ side }) => {
       function update(reply: string, html?: string) {
         const draft: Draft = { type: "draft", side, deadline: turn.deadline, reply, html };
@@ -114,7 +127,8 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
 
       let result;
       try {
-        result = await build(model, task, round, side, signal, update);
+        const agent = turn.entries[side].poweredUp ? powerModel : model;
+        result = await build(agent, task, round, side, buildSignal, update);
       } catch (error) {
         if (signal.aborted) return;
         console.warn("Build failed", side, error instanceof Error ? error.name : "Unknown error");
@@ -161,16 +175,67 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
 
   function handle(side: Side, command: Command) {
     if (command.type === "leave") return close(side);
-    if (command.type === "ready") ready(side);
-    else if (command.type === "prompt") {
-      const turn = room.game?.rounds.at(-1)?.turns.at(-1);
-      if (!turn || turn.deadline !== command.deadline || typeof command.text !== "string"
-        || command.text.length > 2000 || !submitPrompt(turn, side, command.text.trim())) {
-        return seats.get(side)!({ type: "error", message: "Dieser Prompt konnte nicht abgegeben werden." });
+    if (command.type === "ready") {
+      ready(side);
+      return broadcast();
+    }
+    if (command.type !== "item" && command.type !== "prompt" && command.type !== "typing") return;
+    const round = room.game?.rounds.at(-1);
+    const turn = round?.turns.at(-1);
+    const error = (message: string) => seats.get(side)!({ type: "error", message });
+    if (!round || !turn || turn.revealed || turn.deadline !== command.deadline) {
+      if (command.type !== "typing") error("Dieser Zug ist nicht mehr offen.");
+      return;
+    }
+
+    const now = Date.now();
+    const other = opposite(side);
+    if (command.type === "typing") {
+      // Only a live spy receives keystrokes. Never persist or broadcast them.
+      if (affected(turn, side, "Spion") && !turn.entries[side].prompt && now < deadlineFor(turn, side)
+        && typeof command.text === "string" && command.text.length <= 2000) {
+        seats.get(other)!({ type: "spy", deadline: turn.deadline, text: command.text });
       }
-      if (bothSubmitted(turn)) return finishIfDue(turn);
-    } else return;
-    broadcast();
+      return;
+    }
+
+    if (command.type === "prompt") {
+      if (typeof command.text !== "string" || command.text.length > 2000
+        || !submitPrompt(turn, side, command.text.trim(), now)) {
+        return error("Dieser Prompt konnte nicht abgegeben werden.");
+      }
+    } else {
+      const player = room.players[side === "A" ? 0 : 1]!;
+      const inventory = player.inventory;
+      const index = inventory.indexOf(command.item);
+      if (index < 0) return error("Dieses Item ist nicht verfügbar.");
+      const submitted = { A: !!turn.entries.A.prompt, B: !!turn.entries.B.prompt };
+      const blocked = itemBlocked(round, side, command.item, submitted, now);
+      if (blocked) return error(blocked);
+      const use: ItemUse = { by: side, item: command.item };
+      switch (command.item) {
+        case "Power-up":
+          player.powerUpPending = true;
+          break;
+        case "Sabotage":
+          if (typeof command.text !== "string" || !validSabotage(command.text)) {
+            return error("Sabotage erfordert einen Zusatz mit maximal zehn Wörtern und 200 Zeichen.");
+          }
+          use.text = command.text.trim();
+          break;
+        case "Zeitdruck":
+          use.deadline = now + 20_000;
+          break;
+        case "Zeitpolster":
+          use.deadline = deadlineFor(turn, side) + 60_000;
+          break;
+      }
+      inventory.splice(index, 1);
+      turn.uses.push(use);
+    }
+    // A changed clock or a submission can move the reveal in either direction.
+    finishIfDue(turn);
+    if (!turn.revealed) broadcast();
   }
 
   return { room, seats, watch, unwatch: (send: Send) => viewers.delete(send), broadcast, handle, close, signal };

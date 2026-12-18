@@ -131,3 +131,25 @@ test("leaving during a jury outage cancels further paid attempts", async (t) => 
   controller.abort();
   await assert.rejects(result, { name: "AbortError" });
 });
+
+test("rewind builds on the first version without erasing the second from the chat", async () => {
+  const round = createGame(task.id, 0).rounds[0];
+  for (const version of ["Original", "Replacement"]) {
+    const turn = round.turns.at(-1)!;
+    submitPrompt(turn, "A", version, 1);
+    revealPrompts(turn, 60_000);
+    recordBuild(turn, "A", "Done", "<p>" + version + "</p>");
+    startNextTurn(round, 0);
+  }
+  const last = round.turns[2];
+  last.uses.push({ item: "Zurückspulen", by: "B" });
+  submitPrompt(last, "A", "Add buttons", 1);
+  revealPrompts(last, 60_000);
+  const model = streamingModel();
+  await build(model, task, round, "A", signal, () => {});
+  const request = JSON.stringify(model.doStreamCalls[0].prompt);
+  assert.match(request, /<p>Original/);
+  assert.match(request, /Add buttons/);
+  assert.doesNotMatch(request, /Replacement/);
+  assert.equal(round.turns[1].entries.A.html, "<p>Replacement</p>");
+});

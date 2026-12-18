@@ -7,6 +7,7 @@ const deadlineOf = (snapshot?: Snapshot) => snapshot?.room.game?.rounds.at(-1)?.
 
 export function useConnection() {
   const [state, setState] = useState<Snapshot>();
+  const [spyText, setSpyText] = useState("");
   const [rooms, setRooms] = useState<LobbyRoom[]>([]);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [live, setLive] = useState(false);
@@ -23,7 +24,10 @@ export function useConnection() {
     let ws: WebSocket;
 
     const apply = (snapshot?: Snapshot) => {
-      if (!snapshot) setRooms([]);
+      if (!snapshot) {
+        setRooms([]);
+        setSpyText("");
+      }
       latest.current = snapshot;
       setState(snapshot);
     };
@@ -43,11 +47,17 @@ export function useConnection() {
           case "rooms":
             setRooms(msg.rooms);
             break;
+          case "spy":
+            if (msg.deadline === deadlineOf(latest.current)) setSpyText(msg.text);
+            break;
           case "draft":
             setDrafts((current) => ({ ...current, [msg.side]: msg }));
             break;
           case "state":
-            if (deadlineOf(msg) !== deadlineOf(latest.current)) setDrafts({});
+            if (deadlineOf(msg) !== deadlineOf(latest.current)) {
+              setDrafts({});
+              setSpyText("");
+            }
             setOffset(msg.now - Date.now());
             apply(msg);
             setError("");
@@ -83,5 +93,5 @@ export function useConnection() {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(command));
   }, []);
 
-  return { state, rooms, drafts, live, turnSeconds, connected, error, setError, offset, send };
+  return { state, rooms, drafts, spyText, live, turnSeconds, connected, error, setError, offset, send };
 }

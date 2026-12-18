@@ -1,4 +1,5 @@
 import type { Game, Round, Side, Task, Turn, Verdict } from "../../shared/game.ts";
+import { deadlineFor, target } from "../../shared/items.ts";
 import { tasksById } from "./tasks.ts";
 
 const turnsPerRound = 3;
@@ -9,6 +10,7 @@ function newTurn(number: number, now: number): Turn {
     number,
     deadline: now + 60_000,
     revealed: false,
+    uses: [],
     entries: { A: { side: "A" }, B: { side: "B" } },
   };
 }
@@ -40,21 +42,28 @@ export function startNextRound(game: Game, taskId: string, now = Date.now()): vo
 
 export function submitPrompt(turn: Turn, side: Side, prompt: string, now = Date.now()): boolean {
   const entry = turn.entries[side];
-  if (turn.revealed || now >= turn.deadline || entry.prompt !== undefined || !prompt.trim()) {
+  if (turn.revealed || now >= deadlineFor(turn, side) || entry.prompt !== undefined || !prompt.trim()) {
     return false;
   }
   entry.prompt = prompt;
   return true;
 }
 
-export function bothSubmitted(turn: Turn): boolean {
-  return turn.entries.A.prompt !== undefined && turn.entries.B.prompt !== undefined;
+/** A submitted side no longer holds the other player's clock open. */
+export function revealAt(turn: Turn) {
+  return Math.max(...Object.values(turn.entries).map((entry) =>
+    entry.prompt === undefined ? deadlineFor(turn, entry.side) : 0,
+  ));
 }
 
 /** Only submitted entries need an agent call. A repeated timer must not dispatch them again. */
 export function revealPrompts(turn: Turn, now = Date.now()) {
-  if (turn.revealed || (now < turn.deadline && !bothSubmitted(turn))) return [];
+  if (turn.revealed || now < revealAt(turn)) return [];
   turn.revealed = true;
+  for (const use of turn.uses) {
+    const entry = turn.entries[target(use)];
+    if (use.item === "Sabotage" && entry.prompt) entry.prompt += "\n" + use.text;
+  }
   return Object.values(turn.entries).flatMap(({ side, prompt }) =>
     prompt === undefined ? [] : [{ side, prompt }],
   );

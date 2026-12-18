@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
 export function App() {
-  const { state, rooms, drafts, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
+  const { state, rooms, drafts, spyText, live, turnSeconds, connected, error, setError, offset, send } = useConnection();
   const [copied, setCopied] = useState(false);
   const room = state?.room;
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
@@ -45,7 +45,7 @@ export function App() {
       ) : !state.room.game ? (
         <WaitingRoom room={state.room} me={state.side} player={player} send={send} copied={copied} onCopy={copyCode} />
       ) : (
-        <Arena state={state} game={state.room.game} player={player} drafts={drafts} live={live} offset={offset} send={send} />
+        <Arena state={state} game={state.room.game} player={player} drafts={drafts} spyText={spyText} live={live} offset={offset} send={send} />
       )}
     </main>
   );

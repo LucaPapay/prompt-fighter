@@ -1,10 +1,22 @@
 export type RoomCode = string;
 export type Side = "A" | "B";
 
+export const items = ["Spion", "Sabotage", "Zeitdruck", "Zeitpolster", "Zurückspulen", "Power-up"] as const;
+export type Item = typeof items[number];
+
+export interface ItemUse {
+  by: Side;
+  item: Item;
+  text?: string;
+  deadline?: number;
+}
+
 export interface Player {
   side: Side;
   name: string;
   ready: boolean;
+  inventory: Item[];
+  powerUpPending?: boolean;
 }
 
 export interface Task {
@@ -16,15 +28,17 @@ export interface Task {
 export interface Entry {
   side: Side;
   prompt?: string;
+  poweredUp?: boolean;
   agentReply?: string;
   html?: string;
 }
 
 export interface Turn {
   number: number;
-  /** Server time in Unix milliseconds. */
+  /** Original deadline, also used to identify the turn. Items never change it. */
   deadline: number;
   revealed: boolean;
+  uses: ItemUse[];
   entries: Record<Side, Entry>;
 }
 

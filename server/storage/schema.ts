@@ -83,7 +83,14 @@ export function migrate(db: DatabaseSync) {
       ) STRICT;
       PRAGMA user_version = 1;
     `);
-    else if (version !== 1) throw new Error("Unsupported Prompt Fighter database version");
+    if (version === 0 || version === 1) db.exec(`
+      ALTER TABLE players ADD COLUMN inventory TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE players ADD COLUMN power_up_pending INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE entries ADD COLUMN powered_up INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE turns ADD COLUMN item_uses TEXT NOT NULL DEFAULT '[]';
+      PRAGMA user_version = 2;
+    `);
+    else if (version !== 2) throw new Error("Unsupported Prompt Fighter database version");
 
     // The catalog follows the bundled tasks. Past rounds retain their original wording.
     const saveTask = db.prepare(`

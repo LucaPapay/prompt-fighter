@@ -2,15 +2,19 @@ import { streamText, Output, type LanguageModel, type ModelMessage } from "ai";
 import { Script } from "node:vm";
 import { z } from "zod";
 import type { Round, Side, Task } from "../../shared/game.ts";
+import { affected } from "../../shared/items.ts";
 import { demoBuild } from "./demo.ts";
 import { requestModel } from "./request.ts";
 
 function chatHistory(round: Round, side: Side): ModelMessage[] {
   const messages: ModelMessage[] = [];
-  const previous = round.turns.findLast((turn) => turn.entries[side].html !== undefined);
-  for (const turn of round.turns) {
+  const current = round.turns.at(-1)!;
+  // Rewind branches from turn one without erasing turn two from the chat or storage.
+  const history = affected(current, side, "Zurückspulen") ? [round.turns[0], current] : round.turns;
+  const previous = history.findLast((turn) => turn.entries[side].html !== undefined);
+  for (const turn of history) {
     const { prompt, agentReply, html } = turn.entries[side];
-    if (!prompt || (turn !== round.turns.at(-1) && !html)) continue;
+    if (!prompt || (turn !== current && !html)) continue;
     messages.push({ role: "user", content: prompt });
     if (html) {
       // Keep the conversation but send only the most recent working source.
@@ -93,9 +97,13 @@ export async function build(model: LanguageModel | undefined, task: Task, round:
     return demoBuild(task, prompts.join("\n"), signal, update);
   }
 
+  let remainingTokens = 6000;
+  const useLowEffort = typeof model !== "string" && model.modelId.startsWith("gpt-6");
   return requestModel(signal, 45_000, async (attempt, retry) => {
+    if (remainingTokens <= 0) throw new Error("Turn token budget exhausted");
     if (retry) update("Die Erstellung wird erneut versucht.");
     let streamError: unknown;
+    const budget = remainingTokens;
     const result = streamText({
       model,
       messages,
@@ -103,13 +111,19 @@ export async function build(model: LanguageModel | undefined, task: Task, round:
       output: Output.object({ schema: documentSchema }),
       abortSignal: attempt,
       maxRetries: 0,
-      maxOutputTokens: 6000,
-      providerOptions: { openai: { store: false } },
+      maxOutputTokens: budget,
+      // After a partial stream failure there may be no usage report to budget a retry safely.
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") remainingTokens = 0;
+      },
+      providerOptions: { openai: { store: false, ...(useLowEffort && { reasoningEffort: "low" }) } },
       onError: ({ error }) => { streamError = error; },
     });
 
     await streamDrafts(result.partialOutputStream, attempt, update);
     if (streamError) throw streamError;
+    const usage = await result.totalUsage;
+    remainingTokens = budget - (usage.outputTokens ?? budget);
     const output = await result.output;
     if (/<\/?(?:html|head|body|script|style)\b/i.test(output.body)
       || /<\/style\b/i.test(output.css) || /<\/script\b/i.test(output.javascript)) {
