@@ -25,6 +25,7 @@ After turn three, the judge compares the task and two anonymous final documents.
 ## Development
 
 - Vite serves the React and shadcn/ui client (`client/`, `@/` alias) and attaches the WebSocket game API at `/ws`. See `shared/messages.ts` for the protocol. No separate HTTP gameplay API is needed.
-- The server keeps rooms, scores and chats in memory. Leaving, reloading or disconnecting closes the room for both players. The task catalog lives in `server/rounds/tasks.ts`.
+- The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
+- Active connections and timers live in memory. When a player leaves, reloads or disconnects, the room closes for everyone. Saved games survive a restart, but resuming play is not implemented yet.
 - `pnpm server` runs the WebSocket server alone on `ws://127.0.0.1:3001/ws` using shell environment variables. It is independent of the Vite session.
 - `pnpm test` runs offline model and AI SDK tests. `pnpm build` type-checks both sides and bundles the client. `pnpm exec vite preview` serves the build with the same game API.

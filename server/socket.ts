@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { Command, ServerMessage, Snapshot } from "../shared/messages.ts";
 import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
+import { openStore } from "./storage/store.ts";
 
 export function attachGameServer(server: EventEmitter, env: Record<string, string | undefined> = process.env) {
   const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
@@ -15,6 +16,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
 
+  const store = openStore();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
   const games = new Map<string, ReturnType<typeof createDuel>>();
   const lobby = new Set<Send>();
@@ -87,7 +89,15 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
       if (command.type === "create") {
         let code: string;
         do code = randomBytes(3).toString("hex").toUpperCase(); while (games.has(code));
-        const game = createDuel(createRoom(code, name), send, model, seconds * 1000, judgeModel);
+        const room = createRoom(code, name);
+        let storage;
+        try {
+          storage = store.startRoom(room);
+        } catch (cause) {
+          console.error("Could not save room", cause instanceof Error ? cause.name : "Unknown error");
+          return error("Der Raum konnte nicht gespeichert werden. Bitte erneut versuchen.");
+        }
+        const game = createDuel(room, send, { model, judgeModel, turnMs: seconds * 1000, storage });
         games.set(code, game);
         game.signal.addEventListener("abort", () => {
           games.delete(code);
@@ -117,6 +127,8 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   server.once("close", () => {
     server.off("upgrade", upgrade);
     for (const ws of sockets.clients) ws.terminate();
+    for (const game of games.values()) game.close();
     sockets.close();
+    store.close();
   });
 }

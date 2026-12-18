@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { Side } from "../../shared/game.ts";
 import type { ServerMessage } from "../../shared/messages.ts";
 import { latestHtml } from "../rounds/game.ts";
+import { openStore } from "../storage/store.ts";
 import { createDuel } from "./duel.ts";
 import { createRoom, joinRoom } from "./rooms.ts";
 
@@ -42,8 +43,13 @@ function play(t: TestContext, jury?: MockLanguageModelV4) {
       };
     },
   });
-  const duel = createDuel(room, () => {}, builder, 60_000, jury);
-  t.after(() => duel.close("A"));
+  const store = openStore(":memory:");
+  const storage = store.startRoom(room);
+  const duel = createDuel(room, () => {}, { model: builder, judgeModel: jury, turnMs: 60_000, storage });
+  t.after(() => {
+    duel.close("A");
+    store.close();
+  });
   duel.seats.set("B", (message) => messages.push(message));
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
@@ -56,7 +62,7 @@ function play(t: TestContext, jury?: MockLanguageModelV4) {
     t.mock.timers.tick(ms);
     await setImmediate();
   }
-  return { duel, game, round, submit, messages, advance };
+  return { duel, game, round, submit, messages, advance, history: () => store.history(storage.id) };
 }
 
 test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
@@ -140,4 +146,15 @@ test("viewers joining mid-turn see submission status but only receive prompts an
   assert.equal(reveal.room.game!.rounds[0].turns[0].entries.B.prompt, "Blue");
   assert.ok(live.some((m) => m.type === "draft" && m.side === "A" && m.html?.includes("Red")));
   assert.ok(live.some((m) => m.type === "draft" && m.side === "B" && m.html?.includes("Blue")));
+});
+
+test("the server keeps a private submission through disconnect without saving the viewer's redacted copy", (t) => {
+  const { duel, submit, history } = play(t);
+  submit("A", "Blue");
+  duel.watch(() => {});
+  duel.close("B");
+  const saved = history().find((row) => row.side === "A");
+  assert.equal(saved?.prompt, "Blue");
+  assert.equal(saved.revealed, 0);
+  assert.notEqual(saved.closed_at, null);
 });

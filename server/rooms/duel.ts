@@ -6,11 +6,19 @@ import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
 import { bothSubmitted, latestHtml, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
+import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
 export type Send = (message: ServerMessage) => void;
 
-export function createDuel(room: Room, host: Send, model: LanguageModel | undefined, turnMs: number, judgeModel = model) {
+type DuelOptions = {
+  model?: LanguageModel;
+  judgeModel?: LanguageModel;
+  turnMs: number;
+  storage: RoomStore;
+};
+
+export function createDuel(room: Room, host: Send, { model, judgeModel = model, turnMs, storage }: DuelOptions) {
   const seats = new Map<Side, Send>([["A", host]]);
   const viewers = new Set<Send>();
   const drafts = new Map<Side, Draft>();
@@ -31,6 +39,13 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
   }
 
   function broadcast() {
+    // Save the authoritative state before redacting prompts for each recipient.
+    try {
+      storage.save(room);
+    } catch (error) {
+      console.error("Could not save duel", error instanceof Error ? error.name : "Unknown error");
+      return close(undefined, "Der Spielstand konnte nicht gespeichert werden. Der Raum wurde geschlossen.");
+    }
     for (const [side, send] of seats) send(snapshot(side));
     if (viewers.size) {
       const state = snapshot("viewer");
@@ -43,11 +58,17 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
     for (const send of viewers) send(message);
   }
 
-  function close(leaver?: Side) {
+  function close(leaver?: Side, failure = "Fehler beim Erstellen oder Bewerten. Bitte ein neues Spiel starten.") {
+    if (signal.aborted) return;
     clearTimeout(timer);
     controller.abort();
+    try {
+      storage.close();
+    } catch (error) {
+      console.error("Could not mark room closed", error instanceof Error ? error.name : "Unknown error");
+    }
     for (const [side, send] of seats) {
-      const message = !leaver ? "Fehler beim Erstellen oder Bewerten. Bitte ein neues Spiel starten."
+      const message = !leaver ? failure
         : side === leaver ? "" : "Die Gegenseite hat den Raum verlassen.";
       send({ type: "closed", message });
     }
@@ -72,6 +93,7 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
       return;
     }
     broadcast();
+    if (signal.aborted) return;
     finishTurn(turn, jobs).catch((error) => {
       if (signal.aborted) return;
       console.error("Duel failed", error instanceof Error ? error.name : "Unknown error");

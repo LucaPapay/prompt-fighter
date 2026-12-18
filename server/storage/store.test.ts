@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { Game } from "../../shared/game.ts";
+import { createRoom, joinRoom } from "../rooms/rooms.ts";
+import {
+  createGame, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt,
+} from "../rounds/game.ts";
+import { openStore } from "./store.ts";
+
+function winRound(game: Game) {
+  const round = game.rounds.at(-1)!;
+  for (let n = 1; n <= 3; n++) {
+    const turn = round.turns.at(-1)!;
+    revealPrompts(turn, turn.deadline);
+    if (turn.entries.A.prompt) recordBuild(turn, "A", "Fertig", "<p>10. Stock</p>");
+    if (n < 3) startNextTurn(round, turn.deadline + 1);
+  }
+  recordVerdict(game, round.number, { winnerSide: "A", reason: "Einzige Lösung." });
+}
+
+test("a rematch and a reused code cannot overwrite earlier prompts, builds or scores on disk", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "prompt-fighter-"));
+  const file = join(dir, "duels.sqlite");
+  const store = openStore(file);
+  const room = createRoom("ABC123", "Ada");
+  const session = store.startRoom(room);
+  joinRoom(room, "Ben");
+  room.game = createGame("elevator", 0);
+  submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock", 1);
+  session.save(room);
+
+  winRound(room.game);
+  startNextRound(room.game, "marble-run");
+  submitPrompt(room.game.rounds[1].turns[0], "A", "Start", Date.now());
+  winRound(room.game);
+  session.save(room);
+  session.save(room);
+  room.game = createGame("elevator");
+  session.save(room);
+  session.close();
+  store.close();
+
+  const reopened = openStore(file);
+  t.after(() => {
+    reopened.close();
+    rmSync(dir, { recursive: true });
+  });
+  const reused = reopened.startRoom(createRoom("ABC123", "Cara"));
+  assert.notEqual(reused.id, session.id);
+  const rows = reopened.history(session.id);
+  assert.equal(new Set(rows.map((r) => r.game_id)).size, 2);
+  const first = rows[0];
+  assert.equal(first.name, "Ada");
+  assert.equal(first.prompt, "Zum 10. Stock");
+  assert.equal(first.html, "<p>10. Stock</p>");
+  assert.equal(first.score_a, 2);
+  assert.equal(first.winner_side, "A");
+  assert.equal(first.status, "finished");
+  assert.ok(first.closed_at);
+  assert.equal(rows.at(-1)?.score_a, 0);
+  assert.equal(rows.at(-1)?.html, null);
+});
+
+test("a failed verdict write cannot award a win without its explanation", (t) => {
+  const store = openStore(":memory:");
+  t.after(() => store.close());
+  const room = createRoom("ABC123", "Ada");
+  joinRoom(room, "Ben");
+  room.game = createGame("elevator", 0);
+  submitPrompt(room.game.rounds[0].turns[0], "A", "Zum 10. Stock", 1);
+  const session = store.startRoom(room);
+  winRound(room.game);
+  const verdict = room.game.rounds[0].verdict!;
+  // Simulate an interrupted write after the game score has been updated.
+  verdict.winnerSide = "invalid" as typeof verdict.winnerSide;
+  assert.throws(() => session.save(room), /CHECK constraint/);
+  const previous = store.history(session.id)[0];
+  assert.equal(previous.score_a, 0);
+  assert.equal(previous.revealed, 0);
+  assert.equal(previous.prompt, "Zum 10. Stock");
+  assert.equal(previous.html, null);
+
+  verdict.winnerSide = "A";
+  session.save(room);
+  assert.equal(store.history(session.id)[0].score_a, 1);
+});
