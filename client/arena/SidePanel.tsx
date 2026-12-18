@@ -44,7 +44,7 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, roomSubmitted, now, send }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, maskedText, roomSubmitted, now, send }: {
   side: Side;
   wins: number;
   me: Snapshot["side"];
@@ -56,6 +56,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   submitted: boolean;
   expired: boolean;
   spiedText?: string;
+  maskedText?: string;
   roomSubmitted: Snapshot["room"]["submitted"];
   now: number;
   send: (command: Command) => void;
@@ -90,7 +91,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
 
       <Conversation data-crit-surface className="rounded-lg border" aria-label={`Chat ${side}`} initial="instant" resize="instant">
         <ConversationContent>
-          {visible.length === 0 && spiedText === undefined && (
+          {visible.length === 0 && spiedText === undefined && !maskedText && (
             <ConversationEmptyState title={side === me ? "Noch keine Nachricht" : "Verdeckt"}
               description={side === me ? "Ihr Prompt erscheint hier." : "Der Prompt bleibt verdeckt, bis beide abgegeben haben oder die Zeit abläuft."} />
           )}
@@ -119,11 +120,18 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
               </div>
             );
           })}
-          {spiedText !== undefined && (
+          {spiedText !== undefined ? (
             <Message from="user">
               <MessageContent>
-                <Badge variant="outline">Spion · {submitted ? "Abgegeben" : "Live"}</Badge>
+                <Badge variant="outline">Spion · {submitted ? "Abgegeben" : expired ? "Zeit abgelaufen" : "Live"}</Badge>
                 <p className="whitespace-pre-wrap wrap-anywhere">{spiedText || "Warten auf die ersten Zeichen …"}</p>
+              </MessageContent>
+            </Message>
+          ) : maskedText && (
+            <Message from="user" aria-live="off">
+              <MessageContent>
+                <p aria-hidden="true" className="wrap-anywhere">{maskedText}</p>
+                <Badge variant="outline">{submitted ? "Abgegeben" : expired ? "Zeit abgelaufen" : "Verdeckt"} · {maskedText.length} Zeichen</Badge>
               </MessageContent>
             </Message>
           )}

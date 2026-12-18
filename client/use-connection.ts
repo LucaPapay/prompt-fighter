@@ -7,9 +7,20 @@ type Drafts = Partial<Record<Draft["side"], Draft>>;
 
 const deadlineOf = (snapshot?: Snapshot) => snapshot?.room.game?.rounds.at(-1)?.turns.at(-1)?.deadline;
 
+// Keep the prefix stable as the prompt grows. An equal-length edit still changes the visible tail.
+const filler = Array.from({ length: 64 }, () => Math.random() < 0.5 ? "x" : "X").join("");
+function updateMask(previous: string, length: number) {
+  if (length < previous.length) return previous.slice(0, length);
+  if (length === previous.length) {
+    return previous.slice(0, -6) + previous.slice(-6).replace(/[xX]/g, (c) => c === "x" ? "X" : "x");
+  }
+  return previous + filler.repeat(Math.ceil(length / filler.length)).slice(previous.length, length);
+}
+
 export function useConnection() {
   const [state, setState] = useState<Snapshot>();
   const [spyText, setSpyText] = useState("");
+  const [opponentMask, setOpponentMask] = useState("");
   const [games, setGames] = useState<GameSummary[]>();
   const [replay, setReplay] = useState<Extract<ServerMessage, { type: "replay" }>>();
   const [historyError, setHistoryError] = useState("");
@@ -28,11 +39,16 @@ export function useConnection() {
     let retry: number;
     let ws: WebSocket;
 
+    function clearTyping() {
+      setSpyText("");
+      setOpponentMask("");
+    }
+
     const apply = (snapshot?: Snapshot) => {
       if (!snapshot) {
         setDrafts({});
         setRooms([]);
-        setSpyText("");
+        clearTyping();
       }
       latest.current = snapshot;
       setState(snapshot);
@@ -69,26 +85,31 @@ export function useConnection() {
           case "rooms":
             setRooms(msg.rooms);
             break;
+          case "typing":
+            if (msg.deadline === deadlineOf(latest.current)) {
+              setOpponentMask((current) => updateMask(current, msg.length));
+            }
+            break;
           case "spy":
             if (msg.deadline === deadlineOf(latest.current)) setSpyText(msg.text);
             break;
           case "draft":
             setDrafts((current) => ({ ...current, [msg.side]: msg }));
             break;
-          case "state":
+          case "state": {
             if (msg.side === "viewer" && !latest.current) {
               rememberSeat({ type: "watch", code: msg.room.code });
               clearInvitation();
             }
             setConnected(true);
-            if (deadlineOf(msg) !== deadlineOf(latest.current)) {
-              setDrafts({});
-              setSpyText("");
-            }
+            const changedTurn = deadlineOf(msg) !== deadlineOf(latest.current);
+            if (changedTurn) setDrafts({});
+            if (changedTurn || msg.room.game?.rounds.at(-1)?.turns.at(-1)?.revealed) clearTyping();
             setOffset(msg.now - Date.now());
             apply(msg);
             setError("");
             break;
+          }
           case "closed":
             rememberSeat();
             clearInvitation();
@@ -104,7 +125,7 @@ export function useConnection() {
         if (latest.current) setError("Verbindung unterbrochen. Wiedereinstieg läuft …");
         setRooms([]);
         setDrafts({});
-        setSpyText("");
+        clearTyping();
         setConnected(false);
         retry = window.setTimeout(connect, 1500);
       };
@@ -114,6 +135,7 @@ export function useConnection() {
       ws.onclose = null;
       ws.onmessage = null;
       ws.close();
+      clearTyping();
       setConnected(false);
       connect();
     }
@@ -142,5 +164,5 @@ export function useConnection() {
     ws.send(JSON.stringify(message));
   }, []);
 
-  return { state, rooms, games, replay, historyError, drafts, spyText, live, turnSeconds, connected, error, setError, offset, send };
+  return { state, rooms, games, replay, historyError, drafts, spyText, opponentMask, live, turnSeconds, connected, error, setError, offset, send };
 }

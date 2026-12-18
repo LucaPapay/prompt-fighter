@@ -3,7 +3,7 @@ import timers from "node:timers/promises";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
 import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
-import type { Command, Draft, ServerMessage, Snapshot } from "../../shared/messages.ts";
+import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
@@ -37,6 +37,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const offline = new Map<Side, NodeJS.Timeout>();
   const viewers = new Set<Send>();
   const drafts = new Map<Side, Draft>();
+  const typing = new Map<Side, Typing>();
   const controller = new AbortController();
   const { signal } = controller;
   let timer: NodeJS.Timeout;
@@ -84,6 +85,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     seats.get(side)!({ type: "closed", message: "Dieser Platz ist jetzt in einem anderen Tab aktiv." });
     seats.set(side, send);
     sendSnapshots();
+    const update = typing.get(opposite(side));
+    if (update) send(update);
     for (const draft of drafts.values()) send(draft);
     return side;
   }
@@ -164,6 +167,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     }
     const winner = turn.wheel && challengeWinner(turn.wheel, turn);
     const jobs = revealPrompts(turn, now);
+    typing.clear();
     if (winner) {
       const item = pool[randomInt(pool.length)];
       turn.reward = { side: winner, item };
@@ -270,6 +274,13 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     scheduleTurn();
   }
 
+  function shareLength(side: Side, deadline: number, length: number) {
+    // Keep only the count for a returning opponent. Never forward the incoming payload.
+    const update: Typing = { type: "typing", deadline, length };
+    typing.set(side, update);
+    seats.get(opposite(side))!(update);
+  }
+
   function handle(side: Side, command: Command) {
     if (command.type === "leave") return close(side);
     if (command.type === "ready") {
@@ -290,10 +301,13 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     const limit = promptLimit(turn.wheel, side);
     const other = opposite(side);
     if (command.type === "typing") {
-      // Only a live spy receives keystrokes. Never persist or broadcast them.
-      if (affected(turn, side, "Spion") && !turn.entries[side].prompt && now < deadlineFor(turn, side)
-        && typeof command.text === "string" && command.text.length <= limit) {
-        seats.get(other)!({ type: "spy", deadline: turn.deadline, text: command.text });
+      if (turn.entries[side].prompt || now >= deadlineFor(turn, side)) return;
+      if (affected(turn, side, "Spion")) {
+        if ("text" in command && typeof command.text === "string" && command.text.length <= limit) {
+          seats.get(other)!({ type: "spy", deadline: turn.deadline, text: command.text });
+        }
+      } else if ("length" in command && Number.isInteger(command.length) && command.length >= 0 && command.length <= limit) {
+        shareLength(side, turn.deadline, command.length);
       }
       return;
     }
@@ -302,6 +316,10 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       if (typeof command.text !== "string" || command.text.length > limit
         || !submitPrompt(turn, side, command.text.trim(), now)) {
         return error("Dieser Prompt konnte nicht abgegeben werden.");
+      }
+      const length = turn.entries[side].prompt!.length;
+      if (!affected(turn, side, "Spion") && typing.get(side)?.length !== length && now < revealAt(turn)) {
+        shareLength(side, turn.deadline, length);
       }
     } else {
       const player = room.players[side === "A" ? 0 : 1]!;
@@ -313,6 +331,9 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       if (blocked) return error(blocked);
       const use: ItemUse = { by: side, item: command.item };
       switch (command.item) {
+        case "Spion":
+          typing.delete(other);
+          break;
         case "Power-up":
           player.powerUpPending = true;
           break;
