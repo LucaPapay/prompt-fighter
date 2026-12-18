@@ -14,7 +14,7 @@ pnpm dev
 Open the printed URL in two desktop tabs. Create a room, join it from the second tab with the six-character code and click **Bereit** on both sides. For a faster local game, run `TURN_SECONDS=10 pnpm dev`.
 
 - **Local demo** runs without credentials. Each task has a small interactive example. Try “Dunkelmodus, große Schrift, Animation, Neustart” or switch the button color with “rot” or “grün”. The demo counts the four optional features. It breaks ties by lot.
-- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players use `OPENAI_MODEL` (default `gpt-4.1-mini`). The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
+- **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players use `OPENAI_MODEL` (default `gpt-6-luna`). The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
 
 ## How a turn works
 
