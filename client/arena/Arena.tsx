@@ -8,12 +8,15 @@ import { ChallengeToast } from "./ChallengeToast";
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
+import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Timer } from "lucide-react";
 import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { MatchBanner } from "@/components/match-banner";
 import { StatBar } from "@/components/stat-bar";
+import { ActionProgress } from "@/components/action-progress";
+import { KeybindHint } from "@/components/keybind-hint";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +24,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 const sides: Side[] = ["A", "B"];
 /** Matches `intermissionMs` in server/rooms/duel.ts. */
 const nextRoundSeconds = 30;
+/** Matches `playtestMs` in server/rooms/duel.ts. */
+const playtestTotal = 30;
 
 /** Ticks every 200 ms so the turn timer counts down smoothly. */
 function useNow() {
@@ -88,21 +93,22 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       {spinning && (
         <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
       )}
-      <Card className={spinning || galleryTitles ? "hidden" : "gap-3 py-4"}>
-        <CardHeader>
+      <Card className={galleryTitles ? "hidden" : "flex-row items-start gap-3 py-4 pr-4"}>
+        <CardHeader className="flex-1">
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
           <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
         </CardHeader>
+        <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-20 w-80 shrink-0" />
       </Card>
 
-      {wheel && !spinning && !finished && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} />}
+      {wheel && !spinning && !finished && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} me={viewing ? undefined : me} prompt={prompt} />}
 
       {/* Keep the preview frames mounted between turns. */}
       {galleryTitles ? (
         <MatchGallery rounds={game.rounds} titles={galleryTitles} players={room.players} />
       ) : (
-        <div className={spinning ? "hidden" : "grid min-h-0 flex-1 grid-cols-2 gap-4"}>
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
           {sides.map((side) => (
             <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
               preview={previewDocument(round, turn, drafts, side)}
@@ -146,15 +152,13 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           )}
         </div>
       ) : playtestSeconds > 0 ? (
-        <div className="flex items-center justify-center gap-3">
-          <Badge variant="secondary">{playtestSeconds} s</Badge>
-          <CardDescription>Zeit zum Ausprobieren. Das Juryurteil folgt nach der Testzeit.</CardDescription>
-        </div>
+        <ActionProgress className="mx-auto max-w-xl" label="Zeit zum Ausprobieren" value={playtestTotal - playtestSeconds} max={playtestTotal}
+          hint={<CardDescription>Das Juryurteil folgt nach der Testzeit.</CardDescription>} />
       ) : turn.revealed ? (
         <div role="status">
           <Shimmer>{state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
-      ) : !viewing && !spinning && (
+      ) : !viewing && (
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={promptLimit(wheel, me)}
@@ -176,7 +180,10 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
                   : room.opponentSubmitted && "Gegenseite hat abgegeben"}
               </CardDescription>
             </PromptInputTools>
-            <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+            <div className="flex items-center gap-2">
+              {!locked && <KeybindHint keys={["Enter"]} label="Senden" />}
+              <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+            </div>
           </PromptInputFooter>
         </PromptInput>
       )}

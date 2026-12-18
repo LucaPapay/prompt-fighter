@@ -9,7 +9,7 @@ import { Message, MessageContent, MessageResponse } from "@/components/ai-elemen
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
-import { Inventory, SabotageForm } from "./Inventory";
+import { Inventory, LootDrop, SabotageForm } from "./Inventory";
 import { useState } from "react";
 import { Check, Timer, Trophy } from "lucide-react";
 import { CooldownIndicator } from "@/components/cooldown-indicator";
@@ -94,8 +94,9 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             {submitted ? <Check /> : <Timer />}
           </CooldownIndicator>
         )}
-        {player && !testing && <Inventory player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send}
-          onSabotage={() => setSabotage(!sabotage)} />}
+        {player && !testing && <div className="relative"><Inventory player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send}
+          onSabotage={() => setSabotage(!sabotage)} />
+          <LootDrop key={turn.deadline} item={turn.reward?.side === side ? turn.reward.item : undefined} className="absolute top-full right-0 z-10 mt-2 w-48" /></div>}
         <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
       </PlayerCard>
       {player && sabotage && side === me && !turn.revealed && (

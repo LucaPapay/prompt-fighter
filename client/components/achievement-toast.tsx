@@ -13,6 +13,7 @@ export function AchievementToast({
   duration = 6000,
   onDismiss,
   className,
+  children,
   ...props
 }: Omit<ComponentProps<"div">, "title"> & {
   open: boolean;
@@ -60,6 +61,7 @@ export function AchievementToast({
             {description && (
               <p className="text-xs text-muted-foreground">{description}</p>
             )}
+            {children}
           </div>
           {onDismiss && (
             <button

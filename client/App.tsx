@@ -5,7 +5,6 @@ import { GameHistory } from "./lobby/GameHistory";
 import { invitation } from "./session";
 import { Lobby } from "./lobby/Lobby";
 import { WaitingRoom } from "./lobby/WaitingRoom";
-import { ThemePicker } from "./dev/ThemePicker";
 import { useConnection } from "./use-connection";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { OnlineStatusBadge } from "@/components/online-status-badge";
@@ -56,7 +55,6 @@ export function App() {
             {copied === "watch" ? "Kopiert" : "Zuschauerlink kopieren"}
           </Button>}
           {room && <Button variant="ghost" disabled={!connected} onClick={() => send({ type: "leave" })}>Verlassen</Button>}
-          {import.meta.env.DEV && <ThemePicker />}
         </div>
       </header>
       <Separator />

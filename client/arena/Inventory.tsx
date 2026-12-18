@@ -1,15 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bomb, ClockPlus, Eye, Hourglass, Rewind, Zap, type LucideIcon } from "lucide-react";
 import type { Item, Player, Round } from "../../shared/game";
 import { itemBlocked, validSabotage } from "../../shared/items";
 import type { Command, Snapshot } from "../../shared/messages";
 import { ItemSlot } from "@/components/item-slot";
 import { ItemTooltip } from "@/components/item-tooltip";
+import { LootPickup } from "@/components/loot-pickup";
 import type { Rarity } from "@/components/rarity-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const details: Record<Item, { icon: LucideIcon; rarity: Rarity; description: string }> = {
+export const itemDetails: Record<Item, { icon: LucideIcon; rarity: Rarity; description: string }> = {
   "Power-up": { rarity: "legendary", icon: Zap, description: "Im nächsten Zug einmal mit dem größeren Modell bauen. Die Limits bleiben gleich." },
   Spion: { rarity: "rare", icon: Eye, description: "Den gegnerischen Prompt in diesem Zug live mitlesen." },
   Sabotage: { rarity: "rare", icon: Bomb, description: "Bis zu zehn Wörter an die gegnerische Abgabe anhängen." },
@@ -43,7 +44,7 @@ export function Inventory({ player, usable, round, submitted, now, send, onSabot
       {Array.from({ length: slots }, (_, index) => {
         const item = player.inventory[index];
         if (!item) return <ItemSlot key={`empty-${index}`} role="listitem" className="size-10" disabled />;
-        const { icon: Icon, rarity, description } = details[item];
+        const { icon: Icon, rarity, description } = itemDetails[item];
         const blocked = usable ? itemBlocked(round, player.side, item, submitted, now) : undefined;
         return (
           <ItemSlot key={`${item}-${index}`} role="listitem" className="size-10" label={item} rarity={rarity}
@@ -86,4 +87,18 @@ export function SabotageForm({ player, round, submitted, now, send, onDone }: {
       </Button>
     </form>
   );
+}
+
+/** Briefly shows a freshly won item next to the winner's inventory. */
+export function LootDrop({ item, className }: { item?: Item; className?: string }) {
+  const [shown, setShown] = useState<Item>();
+  useEffect(() => {
+    if (!item) return;
+    setShown(item);
+    const timer = setTimeout(() => setShown(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [item]);
+  if (!shown) return null;
+  const { icon: Icon, rarity } = itemDetails[shown];
+  return <LootPickup className={className} entries={[{ id: shown, name: shown, rarity, icon: <Icon /> }]} />;
 }

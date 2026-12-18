@@ -1,16 +1,16 @@
 import { useLayoutEffect, useRef } from "react";
-import { Bomb, Gift, Triangle } from "lucide-react";
+import { Bomb, Gift } from "lucide-react";
 import { isMine, resultMs, rules, sectors, spinMs, type Wheel } from "../../shared/wheel";
-import { MatchBanner } from "@/components/match-banner";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
-const step = 360 / sectors.length;
-const radius = 200;
-const x = radius * Math.sin(Math.PI / sectors.length);
-const y = -radius * Math.cos(Math.PI / sectors.length);
-const wedge = `M0 0 L${-x} ${y} A${radius} ${radius} 0 0 1 ${x} ${y} Z`;
+const tile = 176; // px, tile width incl. gap
+const loops = 8;
+const landLoop = 6;
+const strip = Array.from({ length: loops }, () => sectors).flat();
 
+/** Horizontal case-opening reel across the top. The arena stays visible below it. */
 export function TurnWheel({ wheel, round, turn, now, offset }: {
   wheel: Wheel;
   round: number;
@@ -18,64 +18,56 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
   now: number;
   offset: number;
 }) {
-  const disc = useRef<SVGSVGElement>(null);
-  const angle = 5 * 360 - sectors.indexOf(wheel.rule) * step;
+  const reel = useRef<HTMLDivElement>(null);
+  const landing = landLoop * sectors.length + sectors.indexOf(wheel.rule);
+  // Small per-spin jitter so it doesn't always stop dead center of the tile.
+  const jitter = ((wheel.opensAt % 97) / 97 - 0.5) * tile * 0.6;
+  const target = -(landing * tile + tile / 2) + jitter;
   const settledAt = wheel.opensAt - resultMs;
   const settled = now >= settledAt;
 
   // Seek to the room clock so spectators joining during a spin see the same landing.
   useLayoutEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const spin = disc.current!.animate(
-      [{ transform: "rotate(0deg)" }, { transform: `rotate(${angle}deg)` }],
-      { duration: spinMs, easing: "cubic-bezier(.15,.55,.18,1)", fill: "both" },
+    const spin = reel.current!.animate(
+      [{ transform: `translateX(${-tile / 2}px)` }, { transform: `translateX(${target}px)` }],
+      { duration: spinMs, easing: "cubic-bezier(.12,.6,.15,1)", fill: "both" },
     );
     spin.currentTime = Math.max(0, Date.now() + offset - settledAt + spinMs);
     return () => spin.cancel();
-  }, [angle, offset, settledAt]);
+  }, [target, offset, settledAt]);
 
   return (
-    <div className="grid min-h-0 flex-1 place-items-center">
-      <Card className="w-full max-w-lg">
-        <CardHeader className="justify-items-center">
-          <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
-          <CardTitle>Glücksrad</CardTitle>
-        </CardHeader>
-        <CardContent className="grid justify-items-center gap-3">
-          <div className="grid justify-items-center">
-            <Triangle size={22} fill="currentColor" className="rotate-180" />
-            <svg ref={disc} viewBox="-202 -202 404 404" aria-hidden="true"
-              className="size-[min(48vh,400px)]" style={{ transform: `rotate(${angle}deg)` }}>
-              {sectors.map((rule, index) => {
-                const Icon = isMine(rule) ? Bomb : Gift;
-                return (
-                  <g key={rule} transform={`rotate(${index * step})`}>
-                    <path d={wedge} fill={index % 2 ? "var(--color-muted)" : "var(--color-card)"}
-                      stroke="var(--color-border)" strokeWidth="2" />
-                    <text y="-149" fontSize="16" fontWeight="500" textAnchor="middle" fill="currentColor">{rule}</text>
-                    <Icon x={-12} y={-130} color={isMine(rule) ? "var(--color-destructive)" : "currentColor"} />
-                  </g>
-                );
-              })}
-              <circle r="23" fill="var(--color-primary)" />
-            </svg>
-          </div>
-          <div className="grid min-h-16 justify-items-center gap-2 text-center" role="status">
-            {settled ? (
-              <>
-                <MatchBanner open title={wheel.rule} tone={wheel.target ? "defeat" : "victory"}
-                  subtitle={wheel.target ? `Mine für ${wheel.target}` : "Challenge"} />
-                <CardDescription>{rules[wheel.rule]}</CardDescription>
-              </>
-            ) : (
-              <>
-                <CardTitle>Challenge oder Mine?</CardTitle>
-                <CardDescription>Die Regel gilt nur für Zug {turn}.</CardDescription>
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    <Card className="gap-2 overflow-hidden py-3" role="status">
+      <div className="relative h-24 overflow-hidden">
+        <div ref={reel} className="absolute top-0 left-1/2 flex h-full" style={{ transform: `translateX(${target}px)` }}>
+          {strip.map((rule, index) => {
+            const Icon = isMine(rule) ? Bomb : Gift;
+            const won = settled && index === landing;
+            return (
+              <div key={index} className="h-full shrink-0 px-1" style={{ width: tile }}>
+                <div data-crit-surface
+                  className={cn("grid h-full place-content-center justify-items-center gap-1 border bg-muted text-sm",
+                    won && "bg-primary text-primary-foreground")}>
+                  <Icon size={20} className={isMine(rule) && !won ? "text-destructive" : undefined} />
+                  {rule}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary" aria-hidden="true" />
+      </div>
+      <div className="flex items-center justify-center gap-2 px-4 text-center">
+        <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
+        {settled ? (
+          <CardDescription>
+            <b>{wheel.rule}</b>{wheel.target ? ` · Mine für ${wheel.target}` : " · Challenge"} — {rules[wheel.rule]}
+          </CardDescription>
+        ) : (
+          <CardDescription>Challenge oder Mine? Die Regel gilt nur für Zug {turn}.</CardDescription>
+        )}
+      </div>
+    </Card>
   );
 }
