@@ -1,9 +1,8 @@
 import type { Player, Side } from "../../shared/game";
 import type { Command, Snapshot } from "../../shared/messages";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
+import { PlayerCard } from "@/components/player-card";
 
 export function WaitingRoom({ room, me, player, send }: {
   room: Snapshot["room"];
@@ -19,12 +18,14 @@ export function WaitingRoom({ room, me, player, send }: {
         <CardDescription>Das Spiel beginnt, sobald beide bereit sind.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {(["A", "B"] as const).map((side) => (
-          <div key={side} className="flex items-center justify-between gap-2">
-            <Label>{side} · {player(side)?.name ?? "Platz frei"} {me === side ? "(Sie)" : ""}</Label>
-            <Badge variant={player(side)?.ready ? "default" : "outline"}>{player(side)?.ready ? "Bereit" : "Warten"}</Badge>
-          </div>
-        ))}
+        {(["A", "B"] as const).map((side) => {
+          const seat = player(side);
+          return (
+            <PlayerCard key={side} name={`${side} · ${seat?.name ?? "Platz frei"}${me === side ? " (Sie)" : ""}`}
+              status={!seat ? "offline" : seat.ready ? "online" : "away"}
+              statusLabel={!seat ? "Nicht verbunden" : seat.ready ? "Bereit" : "Warten"} />
+          );
+        })}
         <Button disabled={ready} onClick={() => send({ type: "ready" })}>
           {ready ? "Bereit · Warten auf Gegenseite" : "Bereit"}
         </Button>

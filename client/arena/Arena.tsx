@@ -3,13 +3,14 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { SidePanel } from "./SidePanel";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { ActionProgress } from "@/components/action-progress";
+import { MatchBanner } from "@/components/match-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
-import { Textarea } from "@/components/ui/textarea";
 
 const sides: Side[] = ["A", "B"];
 
@@ -50,10 +51,14 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
   const judging = turn.number === 3 && Object.values(turn.entries)
     .every((entry) => !entry.prompt || entry.html !== undefined);
   const ready = player(me)?.ready;
+  const verdict = round.verdict;
+  const finished = game.status === "finished";
 
-  function submit() {
-    const text = prompt.trim();
-    if (turn && !locked && text) send({ type: "prompt", text, deadline: turn.deadline });
+  function submit(text: string) {
+    text = text.trim();
+    if (!turn || locked || !text) return;
+    send({ type: "prompt", text, deadline: turn.deadline });
+    setPrompt("");
   }
 
   return (
@@ -63,17 +68,15 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
           <Label id="task">{state.task?.title}</Label>
           <CardDescription>{state.task?.description}</CardDescription>
         </div>
-        <div className="grid gap-2">
+        <div className="grid w-80 shrink-0 gap-2">
           <div className="flex gap-2">
             <Badge>Spielstand {game.scoreA} : {game.scoreB}</Badge>
             <Badge variant="secondary">Runde {round.number} / 3</Badge>
             <Badge variant="secondary">Zug {turn.number} / 3</Badge>
           </div>
           {!turn.revealed && (
-            <div className="flex items-center gap-2">
-              <Progress value={ms / state.turnMs * 100} aria-label="Verbleibende Zeit" />
-              <Badge variant="outline">{Math.ceil(ms / 1000)} s</Badge>
-            </div>
+            <ActionProgress label="Verbleibende Zeit" value={ms} max={state.turnMs}
+              hint={<CardDescription>{Math.ceil(ms / 1000)} s</CardDescription>} />
           )}
         </div>
       </div>
@@ -86,34 +89,38 @@ export function Arena({ state, game, me, player, drafts, live, offset, send }: {
         ))}
       </div>
 
-      {round.verdict ? (
+      {verdict ? (
         <div className="flex items-center gap-4">
-          <Alert aria-live="polite">
-            <AlertTitle>{player(round.verdict.winnerSide)?.name} gewinnt {game.status === "finished" ? "das Duell" : "die Runde"}</AlertTitle>
-            <AlertDescription>{round.verdict.reason}</AlertDescription>
-          </Alert>
+          <div className="grid flex-1 gap-2">
+            <MatchBanner open tone={verdict.winnerSide === me ? "victory" : "defeat"}
+              title={verdict.winnerSide === me ? "Sieg" : "Niederlage"}
+              subtitle={`${player(verdict.winnerSide)?.name} gewinnt ${finished ? "das Duell" : "die Runde"} · ${game.scoreA} : ${game.scoreB}`} />
+            <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
+          </div>
           <Button disabled={ready} onClick={() => send({ type: "ready" })}>
-            {ready ? "Warten auf Gegenseite" : game.status === "finished" ? "Revanche" : "Nächste Runde"}
+            {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Nächste Runde"}
           </Button>
         </div>
       ) : turn.revealed ? (
-        <Alert role="status">
-          <AlertTitle>{judging ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</AlertTitle>
-        </Alert>
+        <div role="status">
+          <Shimmer>{judging ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
+        </div>
       ) : (
-        <form className="flex items-center gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <Label htmlFor="prompt" className="shrink-0">Ihr Prompt</Label>
-          <Textarea id="prompt" className="h-16 field-sizing-fixed" disabled={locked} maxLength={2000}
-            value={prompt} onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
-            }}
-            placeholder={live ? "Was soll Ihr Agent erstellen oder verbessern?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
-          <div className="grid shrink-0 gap-2">
-            <Button disabled={locked || !prompt.trim()}>{mine?.prompt ? "Abgegeben" : "Prompt senden"}</Button>
-            <CardDescription>{room.opponentSubmitted ? "Gegenseite hat abgegeben" : "Verdeckt bis zum Zeitablauf"}</CardDescription>
-          </div>
-        </form>
+        <PromptInput onSubmit={({ text }) => submit(text)}>
+          <PromptInputBody>
+            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={2000}
+              value={prompt} onChange={(e) => setPrompt(e.target.value)}
+              placeholder={live ? "Was soll Ihr Agent erstellen oder verbessern?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+          </PromptInputBody>
+          <PromptInputFooter>
+            <PromptInputTools>
+              <CardDescription>
+                {mine?.prompt ? "Abgegeben · " : ""}{room.opponentSubmitted ? "Gegenseite hat abgegeben" : "Verdeckt bis zum Zeitablauf"}
+              </CardDescription>
+            </PromptInputTools>
+            <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+          </PromptInputFooter>
+        </PromptInput>
       )}
     </section>
   );

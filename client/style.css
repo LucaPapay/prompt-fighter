@@ -1,5 +1,7 @@
 @import "tailwindcss" source("./");
 @import "tw-animate-css";
+/* Streamdown (AI Elements MessageResponse) ships its own Tailwind classes. */
+@source "../node_modules/streamdown/dist/*.js";
 @custom-variant dark (&:is(.dark *));
 
 /* shadcn/ui neutral defaults */
@@ -31,4 +33,19 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground; }
+}
+
+:root {
+  --success: oklch(0.6 0.16 150);
+  --warning: oklch(0.7 0.16 75);
+}
+
+.dark {
+  --success: oklch(0.8 0.17 150);
+  --warning: oklch(0.83 0.15 80);
+}
+
+@theme inline {
+  --color-success: var(--success);
+  --color-warning: var(--warning);
 }
