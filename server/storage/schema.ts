@@ -90,7 +90,12 @@ export function migrate(db: DatabaseSync) {
       ALTER TABLE turns ADD COLUMN item_uses TEXT NOT NULL DEFAULT '[]';
       PRAGMA user_version = 2;
     `);
-    else if (version !== 2) throw new Error("Unsupported Prompt Fighter database version");
+    if (version === 0 || version === 1 || version === 2) db.exec(`
+      ALTER TABLE rounds ADD COLUMN wheel TEXT;
+      ALTER TABLE turns ADD COLUMN reward TEXT;
+      PRAGMA user_version = 3;
+    `);
+    else if (version !== 3) throw new Error("Unsupported Prompt Fighter database version");
 
     // The catalog follows the bundled tasks. Past rounds retain their original wording.
     const saveTask = db.prepare(`

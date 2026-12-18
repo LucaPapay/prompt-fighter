@@ -1,3 +1,5 @@
+import type { Wheel } from "./wheel.ts";
+
 export type RoomCode = string;
 export type Side = "A" | "B";
 
@@ -29,6 +31,7 @@ export interface Entry {
   side: Side;
   prompt?: string;
   poweredUp?: boolean;
+  mineDeadline?: number;
   agentReply?: string;
   html?: string;
 }
@@ -39,6 +42,8 @@ export interface Turn {
   deadline: number;
   revealed: boolean;
   uses: ItemUse[];
+  firstSubmitter?: Side;
+  reward?: { side: Side; item: Item };
   entries: Record<Side, Entry>;
 }
 
@@ -51,6 +56,7 @@ export interface Round {
   number: number;
   taskId: Task["id"];
   turns: Turn[];
+  wheel?: Wheel;
   verdict?: Verdict;
 }
 

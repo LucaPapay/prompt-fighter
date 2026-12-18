@@ -3,6 +3,8 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
+import { promptLimit, rules, wordCount } from "../../shared/wheel";
+import { RoundWheel } from "./RoundWheel";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -54,6 +56,11 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
   if (!round || !turn) return null;
 
   const serverNow = Math.max(state.now, now + offset);
+  const wheel = round.wheel;
+  if (wheel && serverNow < wheel.opensAt) {
+    return <RoundWheel wheel={wheel} number={round.number} now={serverNow} offset={offset} />;
+  }
+  const lastReveal = round.turns.findLast((past) => past.revealed);
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
   const judging = turn.number === 3 && Object.values(turn.entries)
@@ -75,13 +82,28 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         <CardHeader>
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
-          <CardAction><Badge variant="secondary">Zug {turn.number}/3</Badge></CardAction>
+          <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
+          {wheel && (
+            <div className="flex flex-wrap items-center gap-2" role="status">
+              <Badge variant={wheel.target ? "destructive" : "default"}>
+                {wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · {wheel.rule}
+              </Badge>
+              <CardDescription>{rules[wheel.rule]}</CardDescription>
+              {!wheel.target && (lastReveal ? (
+                <Badge variant="outline">
+                  Zug {lastReveal.number} · {lastReveal.reward
+                    ? `${lastReveal.reward.side} gewinnt ${lastReveal.reward.item}` : "Kein Item"}
+                </Badge>
+              ) : <Badge variant="outline">Ein Item pro gewonnenem Zug</Badge>)}
+            </div>
+          )}
         </CardHeader>
         {!turn.revealed && (
           <CardContent className="grid grid-cols-2 gap-4">
             {sides.map((side) => {
               const ms = remaining(side);
-              const total = state.turnMs + Math.max(0, deadlineFor(turn, side) - turn.deadline);
+              const base = turn.entries[side].mineDeadline ?? turn.deadline;
+              const total = state.turnMs + Math.max(base, deadlineFor(turn, side)) - turn.deadline;
               return (
                 <div key={side} className="flex items-center gap-2">
                   <Badge variant="outline">{side} · {room.submitted[side] ? "Abgegeben" : `${Math.ceil(ms / 1000)} s`}</Badge>
@@ -130,13 +152,19 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
       ) : !viewing && (
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
-            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={2000}
+            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={promptLimit(wheel, me)}
               value={prompt} onChange={(e) => setPrompt(e.target.value)}
               placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
           <PromptInputFooter>
             <PromptInputTools>
               <CardDescription>
+                {wheel?.rule === "Punktlandung" && <Badge variant="outline">{wordCount(prompt)} / 20 Wörter</Badge>}
+                {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
+                {wheel?.rule === "Ohne E" && /[eE]/.test(prompt) && <Badge variant="destructive">E gefunden</Badge>}
+                {wheel?.rule === "Zeichenmine" && wheel.target === me && (
+                  <Badge variant="outline">{prompt.length}/{promptLimit(wheel, me)} Zeichen</Badge>
+                )}
                 {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
                   : room.opponentSubmitted && "Gegenseite hat abgegeben"}
               </CardDescription>

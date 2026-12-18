@@ -1,12 +1,14 @@
 import { randomInt } from "node:crypto";
 import { items, type ItemUse, type Room, type Side, type Turn } from "../../shared/game.ts";
 import { affected, deadlineFor, itemBlocked, opposite, validSabotage } from "../../shared/items.ts";
+import { promptLimit, resultMs, spinMs } from "../../shared/wheel.ts";
 import type { Command, Draft, ServerMessage, Snapshot } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
 import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
+import { challengeWinner, spinWheel } from "../rounds/wheel.ts";
 import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
@@ -20,9 +22,11 @@ type DuelOptions = {
   powerModel?: LanguageModel;
   turnMs: number;
   storage: RoomStore;
+  spin?: typeof spinWheel;
 };
 
-export function createDuel(room: Room, host: Send, { model, judgeModel = model, powerModel = model, turnMs, storage }: DuelOptions) {
+export function createDuel(room: Room, host: Send, options: DuelOptions) {
+  const { model, judgeModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
   const pool = model ? items : items.filter((item) => item !== "Power-up");
   const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
@@ -85,27 +89,39 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
   }
 
   function scheduleTurn() {
-    const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
+    const round = room.game!.rounds.at(-1)!;
+    const turn = round.turns.at(-1)!;
+    const start = turn.number === 1 && round.wheel ? round.wheel.opensAt : Date.now();
+    turn.deadline = start + turnMs;
+    if (round.wheel?.rule === "Zeitmine") {
+      turn.entries[round.wheel.target].mineDeadline = start + turnMs / 2;
+    }
     for (const player of room.players) {
       if (!player) continue;
       if (player.powerUpPending) {
         turn.entries[player.side].poweredUp = true;
         delete player.powerUpPending;
       }
-      if (turn.number === 2) player.inventory.push(pool[randomInt(pool.length)]);
     }
-    turn.deadline = Date.now() + turnMs;
-    timer = setTimeout(() => finishIfDue(turn), turnMs);
+    timer = setTimeout(() => finishIfDue(turn), turn.deadline - Date.now());
   }
 
   function finishIfDue(turn: Turn) {
     if (signal.aborted || turn.revealed || turn !== room.game?.rounds.at(-1)?.turns.at(-1)) return;
     clearTimeout(timer);
     const now = Date.now();
-    const jobs = revealPrompts(turn, now);
-    if (!turn.revealed) {
-      timer = setTimeout(() => finishIfDue(turn), revealAt(turn) - now);
+    const reveal = revealAt(turn);
+    if (now < reveal) {
+      timer = setTimeout(() => finishIfDue(turn), reveal - now);
       return;
+    }
+    const wheel = room.game!.rounds.at(-1)!.wheel;
+    const winner = wheel && challengeWinner(wheel, turn);
+    const jobs = revealPrompts(turn, now);
+    if (winner) {
+      const item = pool[randomInt(pool.length)];
+      turn.reward = { side: winner, item };
+      room.players[winner === "A" ? 0 : 1]!.inventory.push(item);
     }
     broadcast();
     if (signal.aborted) return;
@@ -190,8 +206,10 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
       id !== lastTask && !room.game?.rounds.some((round) => round.taskId === id));
     const taskId = choices[randomInt(choices.length)];
     remainingTasks.delete(taskId);
-    if (room.game) startNextRound(room.game, taskId);
-    else startGame(room, taskId);
+    if (room.game) {
+      startNextRound(room.game, taskId);
+      room.game.rounds.at(-1)!.wheel = spin(Date.now() + spinMs + resultMs);
+    } else startGame(room, taskId);
     for (const player of room.players) if (player) player.ready = false;
     scheduleTurn();
   }
@@ -212,18 +230,20 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
     }
 
     const now = Date.now();
+    if (round.wheel && now < round.wheel.opensAt) return error("Das Rad dreht sich noch.");
+    const limit = promptLimit(round.wheel, side);
     const other = opposite(side);
     if (command.type === "typing") {
       // Only a live spy receives keystrokes. Never persist or broadcast them.
       if (affected(turn, side, "Spion") && !turn.entries[side].prompt && now < deadlineFor(turn, side)
-        && typeof command.text === "string" && command.text.length <= 2000) {
+        && typeof command.text === "string" && command.text.length <= limit) {
         seats.get(other)!({ type: "spy", deadline: turn.deadline, text: command.text });
       }
       return;
     }
 
     if (command.type === "prompt") {
-      if (typeof command.text !== "string" || command.text.length > 2000
+      if (typeof command.text !== "string" || command.text.length > limit
         || !submitPrompt(turn, side, command.text.trim(), now)) {
         return error("Dieser Prompt konnte nicht abgegeben werden.");
       }

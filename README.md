@@ -22,9 +22,14 @@ Each player can submit once. Except for Spion, prompts stay hidden until each pl
 
 After turn three, the judge compares the task and two anonymous final documents. Functionality takes priority, followed by usability and design. If judging fails after a retry, both builds and the score stay in place. The server retries after 15 seconds, doubling the delay up to five minutes while the room remains open. The sole submitted build wins by default. If both builds are empty, a coin flip decides the round. The next round starts 30 seconds after the verdict or as soon as both players click **Bereit**. A rematch still requires both players to opt in. Each room draws randomly from 15 challenges without replacement across rounds and rematches. After all 15, the pool refills. A match always uses distinct challenges. Each round starts with fresh chats.
 
-## Items
+## Round wheel and items
 
-Each player gets one random item at the start of turn two of every round. Inventories are private and carry over across rounds and rematches in the same room. Players can use several saved items during one prompt window. Both submissions still trigger immediate reveal.
+Round one has no wheel. Before rounds two and three the server draws one of six equally likely sectors for the whole room. The first turn’s clock starts after the three-second spin and a 1.5-second result display.
+
+- **Challenge** — the same contest runs on each of the three turns. The shortest prompt, the closest to 20 words, the first valid submission or the only prompt without E/e wins, depending on the sector. The server compares original submissions before sabotage and awards one random item per win at reveal. Empty submissions and ties earn nothing. This does not affect the jury’s verdict.
+- **Mine** — one randomly selected player gets half the normal starting time or a 100-character prompt limit on all three turns. Mines expire at the end of the round and never award items.
+
+Inventories are visible to everyone and carry over across rounds and rematches in the same room. Players can use several saved items during one prompt window. Both submissions still trigger immediate reveal.
 
 - **Spion** shows the opponent’s current prompt live for this turn. Unsubmitted text is never stored or sent to viewers.
 - **Sabotage** appends up to ten words (200 characters) at reveal. It can be armed before or after the opponent submits. A missed turn stays empty.
@@ -36,7 +41,7 @@ Each player gets one random item at the start of turn two of every round. Invent
 ## Development
 
 - Vite serves the React and shadcn/ui client (`client/`, `@/` alias) and attaches the WebSocket game API at `/ws`. See `shared/messages.ts` for the protocol. No separate HTTP gameplay API is needed.
-- The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, inventories, item uses, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
+- The server creates and migrates a SQLite database at `~/.prompt-fighter/prompt-fighter.sqlite` on startup. It stores rooms, players, inventories, item uses, wheel outcomes, prizes, games, scores, rounds, turns, submitted prompts (including unrevealed ones), replies, completed HTML and verdicts. Drafts stay in memory. Keep the database private. The server seeds tasks from `server/rounds/tasks.ts` and retains each round’s original wording.
 - Active connections and timers live in memory. When a player leaves, reloads or disconnects, the room closes for everyone. Saved games survive a restart, but resuming play is not implemented yet.
 - `pnpm server` runs the WebSocket server alone on `ws://127.0.0.1:3001/ws` using shell environment variables. It is independent of the Vite session.
 - `pnpm test` runs offline model and AI SDK tests. `pnpm build` type-checks both sides and bundles the client. `pnpm exec vite preview` serves the build with the same game API.

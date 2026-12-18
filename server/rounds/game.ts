@@ -46,6 +46,7 @@ export function submitPrompt(turn: Turn, side: Side, prompt: string, now = Date.
     return false;
   }
   entry.prompt = prompt;
+  turn.firstSubmitter ??= side;
   return true;
 }
 
