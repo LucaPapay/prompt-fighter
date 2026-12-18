@@ -75,9 +75,9 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
-    <section aria-label={`Spieler ${side}`} className={`grid min-h-0 gap-3 ${testing
-      ? "grid-rows-[auto_minmax(0,1fr)_minmax(0,0.35fr)]"
-      : sabotage && side === me && !turn.revealed
+    <section aria-label={`Spieler ${side}`} className={`grid min-h-0 min-w-0 gap-2 ${testing
+      ? "grid-rows-[auto_minmax(0,1fr)_minmax(0,0.3fr)]"
+      : sabotage && side === me && timer && !turn.revealed
         ? "grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,0.6fr)]" : "grid-rows-[auto_minmax(0,1fr)_minmax(0,0.6fr)]"}`}>
       <PlayerCard name={`${side} · ${player?.name ?? ""}${me === side ? " (Sie)" : ""}`}
         status={building || !turn.revealed ? "in-game" : "online"} statusLabel={status}>
@@ -94,12 +94,12 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             {submitted ? <Check /> : <Timer />}
           </CooldownIndicator>
         )}
-        {player && !testing && <div className="relative"><Inventory player={player} usable={side === me} round={round} submitted={roomSubmitted} now={now} send={send}
+        {player && !testing && <div className="relative"><Inventory player={player} usable={side === me && !!timer} round={round} submitted={roomSubmitted} now={now} send={send}
           onSabotage={() => setSabotage(!sabotage)} />
           <LootDrop key={turn.deadline} item={turn.reward?.side === side ? turn.reward.item : undefined} className="absolute top-full right-0 z-10 mt-2 w-48" /></div>}
         <CurrencyCounter amount={wins} label="Siege" icon={<Trophy />} locale="de-DE" />
       </PlayerCard>
-      {player && sabotage && side === me && !turn.revealed && (
+      {player && sabotage && side === me && timer && !turn.revealed && (
         <SabotageForm key={turn.deadline} player={player} round={round} submitted={roomSubmitted} now={now} send={send}
           onDone={() => setSabotage(false)} />
       )}

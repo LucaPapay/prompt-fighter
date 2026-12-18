@@ -5,6 +5,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ClientMessage, ServerMessage, Snapshot } from "../shared/messages.ts";
+import { captureBuilds } from "./jury/screenshots.ts";
 import { createRoyale } from "./rooms/royale.ts";
 import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
@@ -18,7 +19,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
   const model = openai?.(env.OPENAI_MODEL || "gpt-6-luna");
   const powerModel = openai?.(env.OPENAI_POWER_MODEL || "gpt-6.1-terra");
-  const judgeModel = env.OPENAI_JUDGE_MODEL ? openai?.(env.OPENAI_JUDGE_MODEL) : model;
+  const judgeModel = openai?.(env.OPENAI_JUDGE_MODEL || "gpt-6.3-astra");
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
 
@@ -152,7 +153,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
           console.error("Could not save room", cause instanceof Error ? cause.name : "Unknown error");
           return error("Der Raum konnte nicht gespeichert werden. Bitte erneut versuchen.");
         }
-        const game = createDuel(room, send, { model, judgeModel, powerModel, turnMs: seconds * 1000, storage });
+        const game = createDuel(room, send, { model, judgeModel, capture: captureBuilds, powerModel, turnMs: seconds * 1000, storage });
         games.set(code, game);
         game.signal.addEventListener("abort", () => {
           games.delete(code);

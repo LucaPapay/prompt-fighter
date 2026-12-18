@@ -21,6 +21,7 @@ export function ServerCard({
   joining,
   onFavoriteChange,
   onJoin,
+  joinDisabled,
   className,
   ...props
 }: ComponentProps<"div"> & {
@@ -38,6 +39,7 @@ export function ServerCard({
   joining?: boolean;
   onFavoriteChange?: (favorite: boolean) => void;
   onJoin?: () => void;
+  joinDisabled?: boolean;
 }) {
   const offline = status === "offline";
   const details = [mode, map, region].filter(Boolean).join(" · ");
@@ -95,7 +97,7 @@ export function ServerCard({
         <button
           type="button"
           aria-busy={joining}
-          disabled={status !== "online" || joining}
+          disabled={status !== "online" || joining || joinDisabled}
           onClick={onJoin}
           className={cn(
             action,

@@ -45,8 +45,8 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
           {mode === "royale" ? (
             <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Vor Zug 2 und 3 ergänzt der Game Master die Vorgaben. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
           ) : <>
-            <CardDescription>Beide erhalten ein zufälliges Startitem. Wer in Zug 1 die Challenge am Rad gewinnt, bekommt ein weiteres Item.</CardDescription>
-            {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die originellste vollständige Umsetzung gewinnt.</CardDescription>}
+            <CardDescription>Beide erhalten ein zufälliges Startitem. In jedem Zug gibt es ein weiteres Item für den Gewinn der Rad-Challenge.</CardDescription>
+            {live && <CardDescription>Vor Zug 2 und 3 ergänzt der Game Master die Aufgabe für beide. Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
           </>}
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -84,7 +84,7 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
               <div key={code} className="flex items-center gap-2">
                 <ServerCard className="flex-1" name={guest ? `${host} gegen ${guest}` : host} mode={royale ? `Battle Royale · ${code}${royale.started ? " · Läuft" : ""}` : `Duell · ${code}`}
                   status={locked(room) ? "full" : "online"} players={royale?.count ?? (guest ? 2 : 1)} maxPlayers={royale ? maxPlayers : 2}
-                  onJoin={canPlay ? () => join(code) : undefined} />
+                  joinDisabled={!canPlay} onJoin={() => join(code)} />
                 <Button variant="outline" aria-label={`Zuschauen in Raum ${code}`} onClick={() => send({ type: "watch", code })}>
                   Zuschauen
                 </Button>

@@ -13,12 +13,11 @@ export const MatchGallery = memo(function MatchGallery({ rounds, titles, players
   players: Room["players"];
 }) {
   const [expanded, setExpanded] = useState<number>();
-  const columns = expanded ? "grid-cols-1" : rounds.length === 2 ? "grid-cols-2" : "grid-cols-3";
 
   return (
-    <div className={`grid min-h-0 flex-1 grid-rows-1 gap-4 ${columns}`}>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       {rounds.map((round, index) => (
-        <Card key={round.number} className={expanded && expanded !== round.number ? "hidden" : "min-h-0 min-w-0 gap-3 py-3"}>
+        <Card key={round.number} className={expanded && expanded !== round.number ? "hidden" : "min-h-72 min-w-0 flex-1 gap-2 py-2"}>
           <CardHeader>
             <CardTitle>Runde {round.number} · {titles[index]}</CardTitle>
             <CardAction>
@@ -27,7 +26,7 @@ export const MatchGallery = memo(function MatchGallery({ rounds, titles, players
               </Button>
             </CardAction>
           </CardHeader>
-          <div className={`grid min-h-0 flex-1 gap-3 px-4 ${expanded ? "grid-cols-2 grid-rows-1" : "grid-rows-2"}`}>
+          <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-1 gap-3 px-4">
             {players.map((player) => {
               if (!player) return null;
               const { side, name } = player;

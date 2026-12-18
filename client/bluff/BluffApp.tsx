@@ -96,7 +96,7 @@ function BluffLobby({ rooms, connected, send }: {
         <CardContent className="grid gap-2">
           {rooms.map((room) => (
             <ServerCard key={room.code} name={`${room.host} · ${room.code}`} status="online" players={room.players} maxPlayers={8}
-              mode="Echt KI?" onJoin={canPlay ? () => send({ type: "join", name, code: room.code }) : undefined} />
+              mode="Echt KI?" joinDisabled={!canPlay} onJoin={() => send({ type: "join", name, code: room.code })} />
           ))}
         </CardContent>
       </Card>

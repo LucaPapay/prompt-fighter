@@ -37,17 +37,19 @@ export function Inventory({ player, usable, round, submitted, now, send, onSabot
   onSabotage: () => void;
 }) {
   const turn = round.turns.at(-1)!;
-  const slots = Math.max(minSlots, player.inventory.length);
+  const stacks = [...new Set(player.inventory)];
+  const slots = Math.max(minSlots, stacks.length);
 
   return (
     <div role="list" aria-label={`Items ${player.name}`} className="flex gap-1.5">
       {Array.from({ length: slots }, (_, index) => {
-        const item = player.inventory[index];
+        const item = stacks[index];
         if (!item) return <ItemSlot key={`empty-${index}`} role="listitem" className="size-10" disabled />;
         const { icon: Icon, rarity, description } = itemDetails[item];
         const blocked = usable ? itemBlocked(round, player.side, item, submitted, now) : undefined;
         return (
-          <ItemSlot key={`${item}-${index}`} role="listitem" className="size-10" label={item} rarity={rarity}
+          <ItemSlot key={item} role="listitem" className="size-10" label={item} rarity={rarity}
+            quantity={player.inventory.filter((owned) => owned === item).length}
             disabled={!usable || turn.revealed || !!blocked}
             tooltip={<ItemTooltip name={item} rarity={rarity} description={blocked ?? description} />}
             onClick={() => {

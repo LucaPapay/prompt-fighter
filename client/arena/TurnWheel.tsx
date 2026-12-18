@@ -64,7 +64,7 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
             <b>{wheel.rule}</b> — {rules[wheel.rule]}
           </CardDescription>
         ) : (
-          <CardDescription>Wer die Challenge in Zug 1 gewinnt, erhält ein zufälliges Item.</CardDescription>
+          <CardDescription>Wer die Challenge gewinnt, erhält ein zufälliges Item.</CardDescription>
         )}
       </div>
     </Card>

@@ -83,7 +83,11 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
             entry.prompt ?? null, entry.agentReply ?? null, entry.html ?? null, Number(!!entry.poweredUp));
         }
       }
-      if (round.verdict) saveVerdict.run(id, round.number, round.verdict.winnerSide, round.verdict.reason);
+      if (round.verdict) {
+        const { winnerSide, reason, promptFeedback } = round.verdict;
+        const review = promptFeedback ? ` Prompts A: ${promptFeedback.A} Prompts B: ${promptFeedback.B}` : "";
+        saveVerdict.run(id, round.number, winnerSide, reason + review);
+      }
     }
     return { game, id };
   }

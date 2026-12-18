@@ -3,28 +3,23 @@ import type { Game, Player, Side } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
-import { eCount, maxPromptLength, wordCount } from "../../shared/wheel";
+import { eCount, maxPromptLength, rules, wordCount } from "../../shared/wheel";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
-import { ChallengeToast } from "./ChallengeToast";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
 import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Timer } from "lucide-react";
-import { CooldownIndicator } from "@/components/cooldown-indicator";
-import { MatchBanner } from "@/components/match-banner";
 import { StatBar } from "@/components/stat-bar";
 import { ActionProgress } from "@/components/action-progress";
 import { KeybindHint } from "@/components/keybind-hint";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 const sides: Side[] = ["A", "B"];
-/** Matches `intermissionMs` in server/rooms/duel.ts. */
-const nextRoundSeconds = 30;
 /** Matches `playtestMs` in server/rooms/duel.ts. */
 const playtestTotal = 30;
 
@@ -86,25 +81,48 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-4">
+    <section className="flex min-h-0 flex-1 flex-col gap-3">
       {spinning && (
-        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
+        <Dialog open>
+          <DialogContent showCloseButton={false} className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{turn.number === 1 ? `Runde ${round.number} startet` : `Zug ${turn.number} startet`} · {state.task?.title}</DialogTitle>
+              <DialogDescription>{turn.constraint ?? state.task?.description}</DialogDescription>
+            </DialogHeader>
+            <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
+          </DialogContent>
+        </Dialog>
       )}
-      <Card className={galleryTitles ? "hidden" : "flex-row items-start gap-3 py-4 pr-4"}>
-        <CardHeader className="flex-1">
-          <CardTitle id="task">{state.task?.title}</CardTitle>
-          <CardDescription>{state.task?.description}</CardDescription>
-          {round.turns.map((past) => past.constraint && (
-            <CardDescription key={past.number} className="col-span-full">
-              <Badge variant={past === turn ? "default" : "outline"}>Game Master · Zug {past.number}</Badge> {past.constraint}
-            </CardDescription>
-          ))}
-          <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
-        </CardHeader>
-        <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-20 w-80 shrink-0" />
-      </Card>
 
-      {wheel && !spinning && !finished && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} me={viewing ? undefined : me} prompt={prompt} />}
+      {!galleryTitles && (
+        <Card className="flex-row items-center gap-3 px-4 py-2">
+          <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
+          <div className="min-w-0 flex-1">
+            <CardTitle id="task">{state.task?.title}</CardTitle>
+            <CardDescription>{turn.constraint ? `Neu · ${turn.constraint}` : state.task?.description}</CardDescription>
+          </div>
+          {wheel && !spinning && !turn.revealed && (
+            <div className="max-w-72">
+              <Badge variant="outline">{wheel.rule}</Badge>
+              <CardDescription>{rules[wheel.rule]}</CardDescription>
+            </div>
+          )}
+          <Dialog key={turn.deadline}>
+            <DialogTrigger asChild><Button variant="outline" size="sm">Details</Button></DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Runde {round.number} · {state.task?.title}</DialogTitle>
+                <DialogDescription>{state.task?.description}</DialogDescription>
+              </DialogHeader>
+              {round.turns.map((past) => past.constraint && (
+                <CardDescription key={past.number}><Badge variant="outline">Zug {past.number}</Badge> {past.constraint}</CardDescription>
+              ))}
+              {wheel && <CardDescription>{rules[wheel.rule]} Bei Gleichstand zählt die erste gültige Abgabe.</CardDescription>}
+              <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-60" />
+            </DialogContent>
+          </Dialog>
+        </Card>
+      )}
 
       {/* Keep the preview frames mounted between turns. */}
       {galleryTitles ? (
@@ -115,7 +133,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
             <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
               preview={previewDocument(round, turn, drafts, side)}
               roomSubmitted={room.submitted} now={serverNow} send={send}
-              timer={turn.revealed ? undefined : {
+              timer={turn.revealed || spinning ? undefined : {
                 remaining: remaining(side) / 1000,
                 duration: (state.turnMs + Math.max(turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
               }}
@@ -128,23 +146,35 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       )}
 
       {verdict ? (
-        <div className="flex items-center gap-4">
-          <div className="grid flex-1 gap-2">
-            <MatchBanner open tone={viewing ? "neutral" : verdict.winnerSide === me ? "victory" : "defeat"}
-              title={viewing ? "Ergebnis" : verdict.winnerSide === me ? "Sieg" : "Niederlage"}
-              subtitle={`${player(verdict.winnerSide)?.name} gewinnt ${finished ? "das Duell" : "die Runde"} · ${game.scoreA} : ${game.scoreB}`} />
-            <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
-          </div>
+        <div className="flex items-center gap-3">
+          <Badge variant={viewing || verdict.winnerSide === me ? "default" : "secondary"}>
+            {viewing ? player(verdict.winnerSide)?.name + " gewinnt" : verdict.winnerSide === me ? "Sieg" : "Niederlage"} · {game.scoreA} : {game.scoreB}
+          </Badge>
+          <CardDescription className="flex-1" aria-live="polite">{verdict.reason}</CardDescription>
+          <Dialog key={turn.deadline}>
+            <DialogTrigger asChild><Button variant="outline" size="sm">Jury & Prompts</Button></DialogTrigger>
+            <DialogContent className="max-h-[80vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Juryurteil</DialogTitle>
+                <DialogDescription>Runden und Prompt-Feedback</DialogDescription>
+              </DialogHeader>
+              {game.rounds.map(({ number, verdict: result }) => result && (
+                <div key={number} className="grid gap-2">
+                  <CardTitle>Runde {number} · {player(result.winnerSide)?.name} gewinnt</CardTitle>
+                  <CardDescription>{result.reason}</CardDescription>
+                  {result.promptFeedback && sides.map((side) => (
+                    <CardDescription key={side}><Badge variant="outline">{player(side)?.name}</Badge> {result.promptFeedback?.[side]}</CardDescription>
+                  ))}
+                </div>
+              ))}
+            </DialogContent>
+          </Dialog>
           {state.nextRoundAt !== undefined && (
-            <CooldownIndicator className="size-10 rounded-full" label="Nächste Runde"
-              remaining={Math.max(0, (state.nextRoundAt - serverNow) / 1000)} duration={nextRoundSeconds}
-              showValue={false} sweep="elapsed" sweepClassName="bg-primary">
-              <Timer />
-            </CooldownIndicator>
+            <Badge variant="outline">Nächste Runde in {Math.max(0, Math.ceil((state.nextRoundAt - serverNow) / 1000))} s</Badge>
           )}
           {finished && (
             <Button variant="outline" onClick={() => setShowChats(!showChats)}>
-              {showChats ? "Alle Runden" : "Chats der letzten Runde"}
+              {showChats ? "Alle Runden" : "Letzte Chats"}
             </Button>
           )}
           {!viewing && (

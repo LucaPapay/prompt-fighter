@@ -84,7 +84,7 @@ export function latestHtml(round: Round, side: Side): string | undefined {
   return round.turns.findLast((turn) => turn.entries[side].html !== undefined)?.entries[side].html;
 }
 
-/** Only public requirements and working documents may reach the game master or jury. */
+/** Only public requirements and working documents may reach the Game Master. */
 export function roundBrief(round: Round) {
   return {
     task: tasksById.get(round.taskId)!,

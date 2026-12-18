@@ -7,7 +7,8 @@ import type { Command, Draft, ServerMessage, Snapshot, Typing } from "../../shar
 import type { LanguageModel } from "ai";
 import { nextConstraint } from "../agents/game-master.ts";
 import { build } from "../agents/openai.ts";
-import { judge } from "../jury/judge.ts";
+import type { Capture } from "../jury/screenshots.ts";
+import { judge, type Submissions } from "../jury/judge.ts";
 import { latestHtml, recordBuild, recordVerdict, revealAt, revealPrompts, roundBrief, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { challengeWinner, spinWheel } from "../rounds/wheel.ts";
@@ -23,6 +24,7 @@ export type Send = (message: ServerMessage) => void;
 type DuelOptions = {
   model?: LanguageModel;
   judgeModel?: LanguageModel;
+  capture?: Capture;
   masterModel?: LanguageModel;
   powerModel?: LanguageModel;
   turnMs: number;
@@ -34,6 +36,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   const { model, judgeModel = model, masterModel = model, powerModel = model, turnMs, storage, spin = spinWheel } = options;
   const pool = model ? items : items.filter((item) => item !== "Power-up");
   const drawItem = () => pool[randomInt(pool.length)];
+  const prompts: Submissions = { A: [], B: [] };
   const remainingTasks = new Set(tasksById.keys());
   const seats = new Map<Side, Send>([["A", host]]);
   const tickets = new Map<string, Side>();
@@ -141,17 +144,9 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function scheduleTurn() {
-    const turns = room.game!.rounds.at(-1)!.turns;
-    const turn = turns.at(-1)!;
-    const previous = turns.at(-2);
-    const now = Date.now();
-    if (previous) {
-      // The deadline also identifies messages. Even instant builds need a new turn ID.
-      turn.deadline = Math.max(now + turnMs, previous.deadline + 1);
-    } else {
-      turn.wheel = spin(now + spinMs + resultMs);
-      turn.deadline = turn.wheel.opensAt + turnMs;
-    }
+    const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
+    turn.wheel = spin(Date.now() + spinMs + resultMs);
+    turn.deadline = turn.wheel.opensAt + turnMs;
     for (const player of room.players) {
       if (!player) continue;
       if (player.powerUpPending) {
@@ -172,6 +167,9 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       return;
     }
     const winner = turn.wheel && challengeWinner(turn.wheel, turn);
+    // Record the actual submissions before reveal appends any sabotage.
+    prompts.A.push(turn.entries.A.prompt ?? null);
+    prompts.B.push(turn.entries.B.prompt ?? null);
     const jobs = revealPrompts(turn, now);
     typing.clear();
     if (winner) {
@@ -231,7 +229,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
         playtestUntil = Date.now() + playtestMs;
         sendSnapshots();
       }
-      const verdict = await judge(judgeModel, brief, signal, (seconds) => {
+      const verdict = await judge(judgeModel, { ...brief, prompts, capture: options.capture }, signal, (seconds) => {
         const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
         notifyAll({ type: "error", message });
       });
@@ -262,6 +260,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function beginRound() {
+    prompts.A = [];
+    prompts.B = [];
     clearTimeout(timer);
     nextRoundAt = undefined;
     const lastTask = room.game?.rounds.at(-1)?.taskId;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Command } from "../../shared/messages";
 import { maxPlayers, minPlayers, type RoyaleState } from "../../shared/royale";
 import { maxPromptLength } from "../../shared/wheel";
-import { sandboxDocument } from "../preview/preview";
+import { sandboxDocument } from "../../shared/preview";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";

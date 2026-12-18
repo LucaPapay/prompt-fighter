@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Command, ServerMessage } from "../../shared/messages";
 import { type GameSummary, versionAt } from "../../shared/replay";
-import { sandboxDocument } from "../preview/preview";
+import { sandboxDocument } from "../../shared/preview";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
 import { Badge } from "@/components/ui/badge";

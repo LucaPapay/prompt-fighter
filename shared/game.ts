@@ -52,6 +52,7 @@ export interface Turn {
 export interface Verdict {
   winnerSide: Side;
   reason: string;
+  promptFeedback?: Record<Side, string>;
 }
 
 export interface Round {
