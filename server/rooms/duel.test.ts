@@ -21,6 +21,8 @@ const finish = {
   },
 } as const;
 
+const feedback = { firstFeedback: "Klar.", secondFeedback: "Kurz.", firstAppFeedback: "Lesbar.", secondAppFeedback: "Zu klein." };
+
 const wheelMs = spinMs + resultMs;
 
 const blitz = (opensAt: number): Wheel => ({ rule: "Blitzrunde", opensAt });
@@ -31,7 +33,9 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
   joinRoom(room, "Ben");
   const messages: ServerMessage[] = [];
   const builder = new MockLanguageModelV4({
-    doStream: async ({ prompt }) => {
+    modelId: "gpt-6-luna",
+    doStream: async ({ prompt, maxOutputTokens }) => {
+      const spent = Math.min(maxOutputTokens ?? 5500, 5500);
       const input = JSON.stringify(prompt.at(-1));
       const body = input.includes("Blue") ? "<p>Blue</p>" : "<p>Red</p>";
       const javascript = input.includes("Broken") ? "function (" : "";
@@ -47,7 +51,7 @@ function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, mas
             { type: "text-start", id: "1" },
             { type: "text-delta", id: "1", delta: JSON.stringify(result) },
             { type: "text-end", id: "1" },
-            { type: "finish", ...finish },
+            { type: "finish", ...finish, usage: { ...finish.usage, outputTokens: { total: spent, text: spent, reasoning: 0 } } },
           ],
         }),
       };
@@ -204,7 +208,7 @@ test("an empty round has nothing to play and goes straight to the verdict", asyn
 test("both players ready end the final test time early once the jury is done", async (t) => {
   const jury = new MockLanguageModelV4({
     doGenerate: async () => {
-      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", firstFeedback: "Klar.", secondFeedback: "Kurz.", originality: "first", execution: "first", reason: "Blau gewinnt." };
+      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", ...feedback, originality: "first", execution: "first", reason: "Blau gewinnt." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
@@ -229,7 +233,7 @@ test("a fast jury stays hidden for 30 seconds after the final builds and all thr
     doGenerate: async ({ prompt }) => {
       const pair = JSON.stringify(prompt);
       const winner = pair.indexOf("Blue") < pair.indexOf("Red") ? "first" : "second";
-      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", firstFeedback: "Klar.", secondFeedback: "Kurz.", originality: winner, execution: "first", reason: "Blau gewinnt." };
+      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", ...feedback, originality: winner, execution: "first", reason: "Blau gewinnt." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
@@ -280,6 +284,7 @@ test("the jury credits original prompts to their author even after sabotage and 
       const result = {
         firstComplete: true, secondComplete: true, originality: "equal",
         promptQuality: redFirst ? "first" : "second", execution: redFirst ? "second" : "first",
+        firstAppFeedback: redFirst ? "Roter Button." : "Grüner Button.", secondAppFeedback: redFirst ? "Grüner Button." : "Roter Button.",
         firstFeedback: redFirst ? "Rot." : "Grün.", secondFeedback: redFirst ? "Grün." : "Rot.",
         reason: "Die genaueren Prompts gewinnen.",
       };
@@ -301,6 +306,7 @@ test("the jury credits original prompts to their author even after sabotage and 
   assert.match(input, /Blue/);
   await advance(30_000);
   assert.equal(round.verdict?.winnerSide, "A");
+  assert.deepEqual(round.verdict?.appFeedback, { A: "Roter Button.", B: "Grüner Button." });
   assert.deepEqual(round.verdict?.promptFeedback, { A: "Rot.", B: "Grün." });
 });
 
@@ -309,7 +315,7 @@ test("a jury outage pauses the round with both builds and awards exactly one win
   const jury = new MockLanguageModelV4({
     doGenerate: async () => {
       if (!available) throw new Error("Offline");
-      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", firstFeedback: "Klar.", secondFeedback: "Kurz.", originality: "second", execution: "first", reason: "Alle Etagen sind erreichbar." };
+      const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", ...feedback, originality: "second", execution: "first", reason: "Alle Etagen sind erreichbar." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
@@ -567,7 +573,7 @@ test("sabotage cannot change the short prompt contest", async (t) => {
 });
 
 test("power-up changes only the next build for its owner across a round boundary", async (t) => {
-  const { duel, submit, use, advance, powerModel, current, history } = play(t);
+  const { duel, submit, use, advance, powerModel, builder, current, history } = play(t);
   await advance(60_000);
   await advance(wheelMs + 60_000);
   await advance(wheelMs);
@@ -577,6 +583,7 @@ test("power-up changes only the next build for its owner across a round boundary
   await advance(60_000);
   await advance(30_000);
   assert.equal(powerModel.doStreamCalls.length, 0);
+  assert.equal(builder.doStreamCalls[0].maxOutputTokens, 15_000);
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
   assert.equal(current().entries.A.poweredUp, true);
@@ -589,17 +596,28 @@ test("power-up changes only the next build for its owner across a round boundary
   submit("B", "Red");
   await advance(100);
   assert.equal(powerModel.doStreamCalls.length, 1);
+  assert.equal(powerModel.doStreamCalls[0].maxOutputTokens, 6_000);
   assert.match(JSON.stringify(powerModel.doStreamCalls[0].prompt), /Blue/);
   assert.equal(history().filter((row) => row.powered_up).length, 1);
 });
 
-test("invalid builds can only retry with the unused portion of the same output budget", async (t) => {
+test("both builders get the larger budget each turn even after a retry spent the previous allowance", async (t) => {
   const { submit, advance, builder } = play(t);
   submit("A", "Broken");
   submit("B", "Red");
   await advance(100);
   await advance(500);
-  assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6000, 6000, 5990]);
+  assert.deepEqual(builder.doStreamCalls.map((call) => call.maxOutputTokens), [6_000, 6_000, 500]);
+  await advance(wheelMs);
+  submit("A", "Blue");
+  submit("B", "Blue");
+  await advance(0);
+  await advance(wheelMs);
+  submit("A", "Blue");
+  submit("B", "Blue");
+  await advance(0);
+  assert.deepEqual(builder.doStreamCalls.slice(3).map((call) => call.maxOutputTokens), [10_000, 10_000, 15_000, 15_000]);
+  for (const call of builder.doStreamCalls) assert.equal(call.providerOptions?.openai?.reasoningEffort, "low");
 });
 
 test("the common build deadline ends a retry without delaying the next turn", async (t) => {

@@ -11,7 +11,7 @@ import { requestModel } from "./request.ts";
 
 const [task, otherTask] = tasksById.values();
 const prompts = { A: ["Blau"], B: ["Rot"] };
-const feedback = { promptQuality: "equal", firstFeedback: "Konkrete Idee.", secondFeedback: "Zu vage." };
+const feedback = { firstAppFeedback: "Lesbar.", secondAppFeedback: "Zu klein.", promptQuality: "equal", firstFeedback: "Konkrete Idee.", secondFeedback: "Zu vage." };
 const signal = new AbortController().signal;
 
 const finish = {
@@ -227,6 +227,7 @@ test("rewind builds on the first version without erasing the second from the cha
   const result = await build(model, round.turns, "A", signal, () => {});
   assert.match(result.html, /<p>Original<\/p><button>Go<\/button>/);
   assert.doesNotMatch(result.html, /Replacement/);
+  assert.equal(model.doStreamCalls[0].maxOutputTokens, 15_000);
   const request = JSON.stringify(model.doStreamCalls[0].prompt);
   assert.match(request, /<p>Original/);
   assert.match(request, /Add buttons/);

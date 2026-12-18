@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
+import { JuryFeedback } from "./JuryFeedback";
 import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -206,19 +207,16 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           </Badge>
           <CardDescription className="flex-1" aria-live="polite">{verdict.reason}</CardDescription>
           <Dialog key={turn.deadline}>
-            <DialogTrigger asChild><Button variant="outline" size="sm">Jury & Prompts</Button></DialogTrigger>
-            <DialogContent className="max-h-[80vh] overflow-y-auto">
+            <DialogTrigger asChild><Button variant="outline" size="sm">Jury-Feedback</Button></DialogTrigger>
+            <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-3xl">
               <DialogHeader>
                 <DialogTitle>Juryurteil</DialogTitle>
-                <DialogDescription>Runden und Prompt-Feedback</DialogDescription>
+                <DialogDescription>Bewertung der fertigen Apps und der Prompts pro Runde.</DialogDescription>
               </DialogHeader>
-              {game.rounds.map(({ number, verdict: result }) => result && (
+              {game.rounds.toReversed().map(({ number, verdict: result }) => result && (
                 <div key={number} className="grid gap-2">
                   <CardTitle>Runde {number} · {player(result.winnerSide)?.name} gewinnt</CardTitle>
-                  <CardDescription>{result.reason}</CardDescription>
-                  {result.promptFeedback && sides.map((side) => (
-                    <CardDescription key={side}><Badge variant="outline">{player(side)?.name}</Badge> {result.promptFeedback?.[side]}</CardDescription>
-                  ))}
+                  <JuryFeedback result={result} name={(side) => player(side)?.name ?? side} />
                 </div>
               ))}
             </DialogContent>
