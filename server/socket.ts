@@ -10,9 +10,9 @@ import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
 
 export function attachGameServer(server: EventEmitter, env: Record<string, string | undefined> = process.env) {
-  const model = env.OPENAI_API_KEY
-    ? createOpenAI({ apiKey: env.OPENAI_API_KEY })(env.OPENAI_MODEL || "gpt-4.1-mini")
-    : undefined;
+  const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : undefined;
+  const model = openai?.(env.OPENAI_MODEL || "gpt-4.1-mini");
+  const judgeModel = env.OPENAI_JUDGE_MODEL ? openai?.(env.OPENAI_JUDGE_MODEL) : model;
   const seconds = Number(env.TURN_SECONDS ?? 60);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error("Invalid TURN_SECONDS");
 
@@ -54,7 +54,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
       if (command.type === "create") {
         let code: string;
         do code = randomBytes(3).toString("hex").toUpperCase(); while (games.has(code));
-        const game = createDuel(createRoom(code, name), send, model, seconds * 1000);
+        const game = createDuel(createRoom(code, name), send, model, seconds * 1000, judgeModel);
         games.set(code, game);
         game.signal.addEventListener("abort", () => games.delete(code));
         seat = { game, side: "A" };

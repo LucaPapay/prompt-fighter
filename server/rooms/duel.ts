@@ -1,16 +1,16 @@
 import { randomInt } from "node:crypto";
-import type { Room, Side } from "../../shared/game.ts";
+import type { Room, Side, Turn } from "../../shared/game.ts";
 import type { Command, ServerMessage } from "../../shared/messages.ts";
 import type { LanguageModel } from "ai";
 import { build } from "../agents/openai.ts";
 import { judge } from "../jury/judge.ts";
-import { latestHtml, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
+import { bothSubmitted, latestHtml, recordBuild, recordVerdict, revealPrompts, startNextRound, startNextTurn, submitPrompt } from "../rounds/game.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
 export type Send = (message: ServerMessage) => void;
 
-export function createDuel(room: Room, host: Send, model: LanguageModel | undefined, turnMs: number) {
+export function createDuel(room: Room, host: Send, model: LanguageModel | undefined, turnMs: number, judgeModel = model) {
   const seats = new Map<Side, Send>([["A", host]]);
   const controller = new AbortController();
   const { signal } = controller;
@@ -38,33 +38,49 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
   function scheduleTurn() {
     const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
     turn.deadline = Date.now() + turnMs;
-    timer = setTimeout(() => {
-      finishTurn().catch((error) => {
-        if (signal.aborted) return;
-        console.error("Duel failed", error instanceof Error ? error.name : "Unknown error");
-        close();
-      });
-    }, turnMs);
+    timer = setTimeout(() => finishIfDue(turn), turnMs);
   }
 
-  async function finishTurn() {
-    const game = room.game!;
-    const round = game.rounds.at(-1)!;
-    const turn = round.turns.at(-1)!;
-    const task = tasksById.get(round.taskId)!;
-    const remaining = turn.deadline - Date.now();
-    if (remaining > 0) {
-      timer = setTimeout(() => void finishTurn().catch(() => close()), remaining);
+  function finishIfDue(turn: Turn) {
+    if (signal.aborted || turn.revealed || turn !== room.game?.rounds.at(-1)?.turns.at(-1)) return;
+    clearTimeout(timer);
+    const now = Date.now();
+    const jobs = revealPrompts(turn, now);
+    if (!turn.revealed) {
+      timer = setTimeout(() => finishIfDue(turn), turn.deadline - now);
       return;
     }
-    const jobs = revealPrompts(turn);
     broadcast();
-    await Promise.all(jobs.map(async ({ side }) => {
-      const { reply, html } = await build(model, task, round, side, signal, (reply, html) => {
-        for (const send of seats.values()) send({ type: "draft", side, deadline: turn.deadline, reply, html });
-      });
+    finishTurn(turn, jobs).catch((error) => {
       if (signal.aborted) return;
-      recordBuild(turn, side, reply, html);
+      console.error("Duel failed", error instanceof Error ? error.name : "Unknown error");
+      close();
+    });
+  }
+
+  async function finishTurn(turn: Turn, jobs: ReturnType<typeof revealPrompts>) {
+    const game = room.game!;
+    const round = game.rounds.at(-1)!;
+    const task = tasksById.get(round.taskId)!;
+    await Promise.all(jobs.map(async ({ side }) => {
+      function update(reply: string, html?: string) {
+        for (const send of seats.values()) send({ type: "draft", side, deadline: turn.deadline, reply, html });
+      }
+
+      let result;
+      try {
+        result = await build(model, task, round, side, signal, update);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn("Build failed", side, error instanceof Error ? error.name : "Unknown error");
+        const reply = latestHtml(round, side)
+          ? "Die Erstellung ist fehlgeschlagen. Die letzte Version bleibt erhalten."
+          : "Die Erstellung ist fehlgeschlagen. Es liegt noch keine Version vor.";
+        update(reply);
+        result = { reply, html: undefined };
+      }
+      if (signal.aborted) return;
+      recordBuild(turn, side, result.reply, result.html);
       broadcast();
     }));
     if (signal.aborted) return;
@@ -72,7 +88,10 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
       startNextTurn(round);
       scheduleTurn();
     } else {
-      const verdict = await judge(model, task, latestHtml(round, "A"), latestHtml(round, "B"), signal);
+      const verdict = await judge(judgeModel, task, latestHtml(round, "A"), latestHtml(round, "B"), signal, (seconds) => {
+        const message = `Die Jury ist nicht erreichbar. Beide Versionen bleiben erhalten. Neuer Versuch in ${seconds} Sekunden.`;
+        for (const send of seats.values()) send({ type: "error", message });
+      });
       if (signal.aborted) return;
       recordVerdict(game, round.number, verdict);
     }
@@ -103,6 +122,7 @@ export function createDuel(room: Room, host: Send, model: LanguageModel | undefi
         || command.text.length > 2000 || !submitPrompt(turn, side, command.text.trim())) {
         return seats.get(side)!({ type: "error", message: "Dieser Prompt konnte nicht abgegeben werden." });
       }
+      if (bothSubmitted(turn)) return finishIfDue(turn);
     } else return;
     broadcast();
   }

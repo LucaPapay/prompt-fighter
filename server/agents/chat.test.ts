@@ -72,7 +72,7 @@ test("live drafts show markup while scripts wait for a finished build", async ()
 test("the jury's anonymous selection awards the win to the corresponding seat", async () => {
   const model = new MockLanguageModelV4({
     doGenerate: {
-      content: [{ type: "text", text: JSON.stringify({ winner: "first", reason: "Einfache Bedienung." }) }],
+      content: [{ type: "text", text: JSON.stringify({ functionality: "equal", usability: "first", design: "second", reason: "Einfache Bedienung." }) }],
       warnings: [],
       ...finish,
     },

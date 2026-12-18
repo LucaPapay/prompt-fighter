@@ -47,22 +47,27 @@ export function submitPrompt(turn: Turn, side: Side, prompt: string, now = Date.
   return true;
 }
 
+export function bothSubmitted(turn: Turn): boolean {
+  return turn.entries.A.prompt !== undefined && turn.entries.B.prompt !== undefined;
+}
+
 /** Only submitted entries need an agent call. A repeated timer must not dispatch them again. */
 export function revealPrompts(turn: Turn, now = Date.now()) {
-  if (turn.revealed || now < turn.deadline) return [];
+  if (turn.revealed || (now < turn.deadline && !bothSubmitted(turn))) return [];
   turn.revealed = true;
   return Object.values(turn.entries).flatMap(({ side, prompt }) =>
     prompt === undefined ? [] : [{ side, prompt }],
   );
 }
 
-export function recordBuild(turn: Turn, side: Side, agentReply: string, html: string): void {
+export function recordBuild(turn: Turn, side: Side, agentReply: string, html: string | undefined): void {
   const entry = turn.entries[side];
-  if (!turn.revealed || entry.prompt === undefined || entry.html !== undefined) {
+  if (!turn.revealed || entry.prompt === undefined || entry.agentReply !== undefined) {
     throw new Error("No pending build for this seat");
   }
   entry.agentReply = agentReply;
-  entry.html = html;
+  // A failed attempt settles the turn without replacing the last working page.
+  if (html !== undefined) entry.html = html;
 }
 
 export function latestHtml(round: Round, side: Side): string | undefined {
@@ -71,7 +76,7 @@ export function latestHtml(round: Round, side: Side): string | undefined {
 
 function isComplete(turn: Turn): boolean {
   return turn.revealed && Object.values(turn.entries).every(
-    (entry) => entry.prompt === undefined || entry.html !== undefined,
+    (entry) => entry.prompt === undefined || entry.agentReply !== undefined,
   );
 }
 

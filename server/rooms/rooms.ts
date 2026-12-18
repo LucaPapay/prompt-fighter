@@ -1,5 +1,5 @@
 import type { Room, RoomCode, Side } from "../../shared/game.ts";
-import { createGame } from "../rounds/game.ts";
+import { createGame, latestHtml } from "../rounds/game.ts";
 
 export function createRoom(code: RoomCode, name: string): Room {
   return { code, players: [{ side: "A", name, ready: false }] };
@@ -20,7 +20,16 @@ export function startGame(room: Room, taskId: string, now = Date.now()): void {
 /** Send this snapshot only to the socket bound to the given seat. */
 export function roomForPlayer(room: Room, side: Side) {
   const snapshot = structuredClone(room);
-  const turn = snapshot.game?.rounds.at(-1)?.turns.at(-1);
+  const round = snapshot.game?.rounds.at(-1);
+  const turn = round?.turns.at(-1);
+  // Clients use the presence of HTML to distinguish settled builds from drafts.
+  if (round && turn?.revealed) {
+    for (const entry of Object.values(turn.entries)) {
+      if (entry.agentReply && entry.html === undefined) {
+        entry.html = latestHtml(round, entry.side) ?? "<!doctype html><body></body>";
+      }
+    }
+  }
   const opponent = side === "A" ? "B" : "A";
   const entry = turn?.entries[opponent];
   const opponentSubmitted = entry?.prompt !== undefined;
