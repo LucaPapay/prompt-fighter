@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { Bomb, ClockPlus, Eye, Hourglass, Rewind, Zap, type LucideIcon } from "lucide-react";
-import type { Item, Player, Round } from "../../shared/game";
+import { useState } from "react";
+import { Bomb, ClockPlus, Eye, Hourglass, Rewind, Trophy, Zap, type LucideIcon } from "lucide-react";
+import type { Item, Player, Round, Turn } from "../../shared/game";
 import { itemBlocked, validSabotage } from "../../shared/items";
 import type { Command, Snapshot } from "../../shared/messages";
 import { ItemSlot } from "@/components/item-slot";
@@ -8,6 +8,7 @@ import { ItemTooltip } from "@/components/item-tooltip";
 import { LootPickup } from "@/components/loot-pickup";
 import type { Rarity } from "@/components/rarity-badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 export const itemDetails: Record<Item, { icon: LucideIcon; rarity: Rarity; description: string }> = {
@@ -91,16 +92,41 @@ export function SabotageForm({ player, round, submitted, now, send, onDone }: {
   );
 }
 
-/** Briefly shows a freshly won item next to the winner's inventory. */
-export function LootDrop({ item, className }: { item?: Item; className?: string }) {
-  const [shown, setShown] = useState<Item>();
-  useEffect(() => {
-    if (!item) return;
-    setShown(item);
-    const timer = setTimeout(() => setShown(undefined), 5000);
-    return () => clearTimeout(timer);
-  }, [item]);
-  if (!shown) return null;
-  const { icon: Icon, rarity } = itemDetails[shown];
-  return <LootPickup className={className} entries={[{ id: shown, name: shown, rarity, icon: <Icon /> }]} />;
+/** The result stays accessible in the mission bar after its automatic announcement. */
+export function ChallengeResult({ round, turn, winner, now }: {
+  round: number;
+  turn: Turn;
+  winner?: string;
+  now: number;
+}) {
+  const [manualOpen, setManualOpen] = useState<boolean>();
+  const { wheel, reward, revealedAt } = turn;
+  if (!wheel || revealedAt === undefined) return null;
+
+  const name = reward && (winner ? `${reward.side} · ${winner}` : reward.side);
+  const item = reward && itemDetails[reward.item];
+  return (
+    <Dialog open={manualOpen ?? now < revealedAt + 4_000} onOpenChange={setManualOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Trophy /> {reward ? `${name} gewinnt ${reward.item}` : "Challenge ohne Sieger"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogDescription>Runde {round} · Zug {turn.number} · {wheel.rule}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            <Trophy /> {reward ? `${name} gewinnt die Challenge` : "Keine Abgabe"}
+          </DialogTitle>
+        </DialogHeader>
+        {reward && item ? (
+          <div className="grid gap-2">
+            <LootPickup aria-label="Gewonnenes Item" className="w-full"
+              entries={[{ id: reward.item, name: reward.item, rarity: item.rarity, icon: <item.icon /> }]} />
+            <p className="text-sm">{item.description}</p>
+          </div>
+        ) : <p>Niemand hat einen Prompt abgegeben. Es gibt kein Item.</p>}
+      </DialogContent>
+    </Dialog>
+  );
 }

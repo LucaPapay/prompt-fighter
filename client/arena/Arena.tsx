@@ -11,6 +11,7 @@ import { TurnWheel } from "./TurnWheel";
 import { MatchGallery } from "./MatchGallery";
 import { SidePanel } from "./SidePanel";
 import { JuryFeedback } from "./JuryFeedback";
+import { ChallengeResult } from "./Inventory";
 import { EventLog } from "./EventLog";
 import { PromptInput, PromptInputBody, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { InputGroupAddon } from "@/components/ui/input-group";
@@ -131,6 +132,10 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
             <CardTitle id="task" className="flex items-center gap-2 text-xl"><Target className="size-5 shrink-0" />{state.task?.title}</CardTitle>
             <CardDescription>{state.task?.description}</CardDescription>
           </div>
+          {turn.revealed && (
+            <ChallengeResult key={`challenge-${turn.deadline}`} round={round.number} turn={turn} now={serverNow}
+              winner={turn.reward && player(turn.reward.side)?.name} />
+          )}
           <Dialog key={turn.deadline}>
             <DialogTrigger asChild><Button variant="outline" size="sm">Details</Button></DialogTrigger>
             <DialogContent>
