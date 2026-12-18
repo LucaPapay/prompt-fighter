@@ -5,6 +5,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ClientMessage, ServerMessage, Snapshot } from "../shared/messages.ts";
+import { createRoyale } from "./rooms/royale.ts";
 import { createDuel, type Send } from "./rooms/duel.ts";
 import { createRoom, joinRoom } from "./rooms/rooms.ts";
 import { openStore } from "./storage/store.ts";
@@ -23,13 +24,14 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
   const games = new Map<string, ReturnType<typeof createDuel>>();
+  const royales = new Map<string, ReturnType<typeof createRoyale>>();
   const lobby = new Set<Send>();
 
   function roomList(): ServerMessage {
     const rooms = Array.from(games.values(), ({ room }) => ({
       code: room.code, host: room.players[0].name, guest: room.players[1]?.name,
     }));
-    return { type: "rooms", rooms };
+    return { type: "rooms", rooms: [...rooms, ...Array.from(royales.values(), (game) => game.listing())] };
   }
 
   function updateLobby() {
@@ -49,12 +51,14 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
   server.on("upgrade", upgrade);
 
   sockets.on("connection", (ws) => {
+    let royale: ReturnType<typeof createRoyale> | undefined;
     let session: { game: ReturnType<typeof createDuel>; side: Snapshot["side"] } | undefined;
     const send: Send = (message) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify(message));
       if (message.type === "closed") {
         session = undefined;
+        royale = undefined;
         lobby.add(send);
         send(roomList());
       }
@@ -87,6 +91,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
           return unavailable();
         }
       }
+      if (royale) return royale.handle(send, command);
       if (session) {
         if (session.side !== "viewer") {
           if (session.game.seats.get(session.side) === send) session.game.handle(session.side, command);
@@ -95,6 +100,16 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
         if (command.type !== "leave") return error("Im Zuschauermodus sind keine Spielzüge möglich.");
         session.game.unwatch(send);
         return send({ type: "closed", message: "" });
+      }
+      if ("code" in command) {
+        const game = royales.get(command.code);
+        if (game && (command.type === "watch" || command.type === "resume")) {
+          if (command.type === "watch") game.watch(send);
+          else if (!game.resume(command.token, send)) return send({ type: "closed", message: "Der reservierte Platz ist abgelaufen." });
+          lobby.delete(send);
+          royale = game;
+          return;
+        }
       }
       if (command.type === "resume") {
         const game = games.get(command.code);
@@ -117,7 +132,18 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
 
       if (command.type === "create") {
         let code: string;
-        do code = randomBytes(3).toString("hex").toUpperCase(); while (games.has(code));
+        do code = randomBytes(3).toString("hex").toUpperCase(); while (games.has(code) || royales.has(code));
+        if (command.mode === "royale") {
+          royale = createRoyale(code, { model, turnMs: seconds * 1000, updateLobby });
+          royales.set(code, royale);
+          royale.signal.addEventListener("abort", () => {
+            royales.delete(code);
+            updateLobby();
+          });
+          lobby.delete(send);
+          royale.join(name, send);
+          return;
+        }
         const room = createRoom(code, name);
         let storage;
         try {
@@ -136,6 +162,14 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
         game.issueSeat("A", historyHash(command.historyKey));
       } else {
         const game = games.get(command.code);
+        const party = royales.get(command.code);
+        if (party) {
+          if (party.join(name, send)) {
+            royale = party;
+            lobby.delete(send);
+          }
+          return;
+        }
         if (!game) return error("Raum nicht gefunden. Bitte den Code prüfen.");
         if (game.seats.has("B")) return error("Dieser Raum ist bereits voll.");
         joinRoom(game.room, name);
@@ -159,6 +193,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
     ws.on("close", () => {
       clearInterval(heartbeat);
       lobby.delete(send);
+      royale?.disconnect(send);
       if (session?.side === "viewer") session.game.unwatch(send);
       else if (session) session.game.disconnect(session.side, send);
     });
@@ -168,6 +203,7 @@ export function attachGameServer(server: EventEmitter, env: Record<string, strin
     server.off("upgrade", upgrade);
     for (const ws of sockets.clients) ws.terminate();
     for (const game of games.values()) game.close();
+    for (const game of royales.values()) game.close();
     sockets.close();
     store.close();
   });

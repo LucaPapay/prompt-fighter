@@ -1,6 +1,6 @@
 # Prompt Fighter
 
-A two-player desktop game. Both players get the same task and three 60-second turns. The first to win two rounds wins the game.
+A desktop game for two players in Duell or 3–10 players in Battle Royale. Everyone gets the same task and three 60-second turns. The first to win two rounds wins the game.
 
 ## Play locally
 
@@ -15,6 +15,14 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 
 - **Local demo** runs without credentials. All tasks use the same neutral click counter. Try “Dunkelmodus, große Schrift, Animation, Neustart” or switch the button color with “rot” or “grün”. The demo counts the four optional features. It breaks ties by lot.
 - **Live agents** use the Vercel AI SDK. Set `OPENAI_API_KEY` in an untracked `.env.local` file and restart Vite. Both players start with `OPENAI_MODEL` (default `gpt-6-luna`). Power-up selects `OPENAI_POWER_MODEL` (default `gpt-6.1-terra`) for one turn and can cost more per token. The Game Master uses the base model for up to two extra generations per round, plus one possible retry per request. The judge uses the same model unless you set `OPENAI_JUDGE_MODEL`. This sends prompts and generated documents to OpenAI and can incur charges. Use a trusted local environment. The demo has no accounts or spending limits.
+
+## Battle Royale
+
+Select **Battle Royale** before creating a room. Guests join by code, invitation or lobby. Once all guests are ready, the host can start with 3–10 players. The roster then locks. Each player gets three private prompts per round. Builds run in parallel with the duel's model and budgets, so a full round can start 30 builder jobs. After turns one and two the Game Master looks at every anonymous current build and adds one shared requirement. There are no items, wheel or AI judge.
+
+Everyone gets an independent playable copy of the same anonymous build for 15 seconds at a time. Players can star favorites privately and skip when everyone is ready. After the showcase, use **Wählen** and **Abstimmen** within 20 seconds. Players cast one vote each, or two distinct votes with at least five players and three eligible builds. Own builds are excluded. A tie triggers a 10-second single-vote runoff, then a random draw if still tied. One playable build wins outright, zero builds award no point. The reveal includes authors, counts and winning prompts. The next round starts after 30 seconds or when everyone is ready. Two wins end the match.
+
+Spectators can watch the presentation and results. Disconnected seats have a 90-second grace period. Play can continue with at least three remaining players. Battle Royale rooms are in memory for the session. SQLite replays and the following duel rules apply to Duell.
 
 ## Invitations, reconnect and history
 

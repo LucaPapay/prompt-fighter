@@ -1,20 +1,20 @@
 import { streamText, Output, type LanguageModel, type ModelMessage } from "ai";
 import { Script } from "node:vm";
 import { z } from "zod";
-import type { Side, Turn } from "../../shared/game.ts";
+import type { Entry, Side, Turn } from "../../shared/game.ts";
 import { affected } from "../../shared/items.ts";
 import { demoBuild } from "./demo.ts";
 import { requestModel } from "./request.ts";
 
-function chatHistory(turns: Turn[], side: Side, live: boolean) {
+type BuildEntry = Pick<Entry, "prompt" | "agentReply" | "html">;
+
+function chatHistory(history: BuildEntry[], live: boolean) {
   const messages: ModelMessage[] = [];
-  const current = turns.at(-1)!;
-  // Rewind branches from turn one without erasing turn two from the chat or storage.
-  const history = affected(current, side, "Zurückspulen") ? [turns[0], current] : turns;
-  const previous = history.findLast((turn) => turn.entries[side].html !== undefined);
-  const base = live && previous ? readDocument(previous.entries[side].html!) : undefined;
+  const current = history.at(-1)!;
+  const previous = history.findLast((turn) => turn.html !== undefined);
+  const base = live && previous ? readDocument(previous.html!) : undefined;
   for (const turn of history) {
-    const { prompt, agentReply, html } = turn.entries[side];
+    const { prompt, agentReply, html } = turn;
     if (!prompt || (turn !== current && !html)) continue;
     messages.push({ role: "user", content: prompt });
     if (html) {
@@ -133,7 +133,14 @@ async function streamDrafts(parts: AsyncIterable<Partial<Page>>, signal: AbortSi
 
 export async function build(model: LanguageModel | undefined, turns: Turn[], side: Side,
   signal: AbortSignal, update: Update) {
-  const { messages, base } = chatHistory(turns, side, !!model);
+  const current = turns.at(-1)!;
+  // Rewind branches from turn one without erasing turn two from the chat or storage.
+  const history = affected(current, side, "Zurückspulen") ? [turns[0], current] : turns;
+  return buildEntries(model, history.map((turn) => turn.entries[side]), signal, update);
+}
+
+export async function buildEntries(model: LanguageModel | undefined, history: BuildEntry[], signal: AbortSignal, update: Update) {
+  const { messages, base } = chatHistory(history, !!model);
   if (!model) {
     const prompts = messages.filter((m) => m.role === "user").map((m) => m.content);
     return demoBuild(prompts.join("\n"), signal, update);

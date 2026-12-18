@@ -221,7 +221,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     if (signal.aborted) return;
     const brief = roundBrief(round);
     if (turn.number < 3) {
-      const constraint = await nextConstraint(masterModel, brief, signal);
+      const constraint = await nextConstraint(masterModel, { task: brief.task, constraints: brief.constraints, builds: [brief.a, brief.b] }, signal);
       if (signal.aborted) return;
       startNextTurn(round, Date.now(), constraint);
       scheduleTurn();
