@@ -9,6 +9,7 @@ import { OnlineStatusBadge } from "@/components/online-status-badge";
 import { ServerCard } from "@/components/server-card";
 import { StatBar } from "@/components/stat-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarGroup } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -137,27 +138,7 @@ function BluffRoom({ state, now, send }: { state: BluffState; now: number; send:
         {state.phase === "writing" && <Writing key={state.round} state={state} send={send} />}
         {state.phase === "voting" && <Voting state={state} send={send} />}
         {state.phase === "reveal" && state.reveal && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Auflösung</CardTitle>
-              {host && <CardAction><Button onClick={() => send({ type: "next" })}>{state.round < bluffRounds ? "Weiter" : "Zum Ergebnis"}</Button></CardAction>}
-            </CardHeader>
-            <CardContent className="grid gap-2">
-              {[...state.reveal.options].sort((a, b) => (a.kind === "truth" ? -1 : b.kind === "truth" ? 1 : b.voters.length - a.voters.length)).map((option) => (
-                <Alert key={option.id} variant={option.kind === "truth" ? "default" : undefined} className={option.kind === "truth" ? "border-primary" : undefined}>
-                  <AlertDescription className="grid gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      {option.kind === "truth" ? <Badge>Echte KI-Antwort</Badge>
-                        : option.kind === "decoy" ? <Badge variant="destructive">KI-Köder</Badge>
-                        : <Badge variant="secondary">von {option.authors.map(name).join(" & ")}</Badge>}
-                      <span className="text-foreground">{option.text}</span>
-                    </span>
-                    <span>{option.voters.length ? `Gewählt von ${option.voters.map(name).join(", ")}` : "Niemand hat das gewählt."}</span>
-                  </AlertDescription>
-                </Alert>
-              ))}
-            </CardContent>
-          </Card>
+          <Reveal state={state} host={host} name={name} send={send} />
         )}
         {state.phase === "final" && (
           <Card>
@@ -250,5 +231,49 @@ function Voting({ state, send }: { state: BluffState; send: Send }) {
         })}
       </CardContent>
     </Card>
+  );
+}
+
+const initials = (name: string) => name.trim().slice(0, 2).toUpperCase();
+
+/** One card per answer: who wrote it, and a head for everyone who picked it. Truth first. */
+function Reveal({ state, host, name, send }: { state: BluffState; host: boolean; name: (id: string) => string; send: Send }) {
+  const options = [...state.reveal!.options]
+    .sort((a, b) => (a.kind === "truth" ? -1 : b.kind === "truth" ? 1 : b.voters.length - a.voters.length));
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between">
+        <CardTitle>Auflösung</CardTitle>
+        {host && <Button onClick={() => send({ type: "next" })}>{state.round < bluffRounds ? "Weiter" : "Zum Ergebnis"}</Button>}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {options.map((option) => (
+          <Card key={option.id} className={option.kind === "truth" ? "border-primary" : undefined}>
+            <CardHeader>
+              <CardDescription>
+                {option.kind === "truth" ? <Badge>Echte KI-Antwort</Badge>
+                  : option.kind === "decoy" ? <Badge variant="destructive">KI-Köder</Badge>
+                  : <Badge variant="secondary">{option.authors.includes(state.you) ? "Deine Fälschung" : `Fälschung von ${option.authors.map(name).join(" & ")}`}</Badge>}
+              </CardDescription>
+              <CardTitle className="text-lg">„{option.text}“</CardTitle>
+            </CardHeader>
+            <CardFooter className="mt-auto gap-2">
+              {option.voters.length ? (
+                <AvatarGroup>
+                  {option.voters.map((voter) => (
+                    <Avatar key={voter} title={name(voter)}>
+                      <AvatarFallback>{initials(name(voter))}</AvatarFallback>
+                    </Avatar>
+                  ))}
+                </AvatarGroup>
+              ) : <CardDescription>Niemand gewählt</CardDescription>}
+              {option.voters.length > 0 && (
+                <CardDescription className="ml-auto">{option.voters.map(name).join(", ")}</CardDescription>
+              )}
+            </CardFooter>
+          </Card>
+        ))}
+      </div>
+    </div>
   );
 }
