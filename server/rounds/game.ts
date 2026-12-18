@@ -61,6 +61,7 @@ export function revealAt(turn: Turn) {
 export function revealPrompts(turn: Turn, now = Date.now()) {
   if (turn.revealed || now < revealAt(turn)) return [];
   turn.revealed = true;
+  turn.revealedAt = now;
   for (const use of turn.uses) {
     const entry = turn.entries[target(use)];
     if (use.item === "Sabotage" && entry.prompt) entry.prompt += "\n" + use.text;

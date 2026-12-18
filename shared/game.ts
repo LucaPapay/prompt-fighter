@@ -40,6 +40,8 @@ export interface Turn {
   /** Original deadline, also used to identify the turn. Items never change it. */
   deadline: number;
   revealed: boolean;
+  /** Server time of the reveal so reconnecting clients do not replay old reward popups. */
+  revealedAt?: number;
   uses: ItemUse[];
   /** New shared requirement introduced on this turn, retained through the round. */
   constraint?: string;
