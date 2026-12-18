@@ -4,6 +4,7 @@ import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
 import { promptLimit, rules, wordCount } from "../../shared/wheel";
+import { ChallengeToast } from "./ChallengeToast";
 import { TurnWheel } from "./TurnWheel";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
@@ -11,7 +12,6 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Timer } from "lucide-react";
 import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { MatchBanner } from "@/components/match-banner";
-import { QuestTracker } from "@/components/quest-tracker";
 import { StatBar } from "@/components/stat-bar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -88,19 +88,6 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
           <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
-          {wheel && (
-            <QuestTracker role="status" className="w-full"
-              title={`${wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · ${wheel.rule}`}
-              objectives={[
-                { id: "rule", label: rules[wheel.rule] },
-                ...(wheel.target ? [] : [{
-                  id: "reward",
-                  label: !turn.revealed ? "Gewinn · Ein Item" : turn.reward
-                    ? `${turn.reward.side} gewinnt ${turn.reward.item}` : "Kein Item",
-                  done: !!turn.reward,
-                }]),
-              ]} />
-          )}
         </CardHeader>
         {!turn.revealed && (
           <CardContent className="grid grid-cols-2 gap-4">
@@ -118,6 +105,8 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
       </Card>
 
       {/* Keep the preview frames mounted between turns. */}
+      {wheel && !spinning && <ChallengeToast key={turn.deadline} wheel={wheel} turn={turn} player={player} />}
+
       <div className={spinning ? "hidden" : "grid min-h-0 flex-1 grid-cols-2 gap-4"}>
         {sides.map((side) => (
           <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
