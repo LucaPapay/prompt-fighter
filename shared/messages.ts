@@ -19,6 +19,7 @@ export type Snapshot = {
   task?: Task;
   now: number;
   turnMs: number;
+  nextRoundAt?: number;
 };
 
 export type Draft = {

@@ -54,7 +54,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
 
   if (!round || !turn) return null;
 
-  const serverNow = now + offset;
+  const serverNow = Math.max(state.now, now + offset);
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
   const judging = turn.number === 3 && Object.values(turn.entries)
@@ -116,9 +116,14 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
               subtitle={`${player(verdict.winnerSide)?.name} gewinnt ${finished ? "das Duell" : "die Runde"} · ${game.scoreA} : ${game.scoreB}`} />
             <CardDescription aria-live="polite">{verdict.reason}</CardDescription>
           </div>
+          {state.nextRoundAt !== undefined && (
+            <Badge variant="secondary" role="timer">
+              Nächste Runde in {Math.max(0, Math.ceil((state.nextRoundAt - serverNow) / 1000))} s
+            </Badge>
+          )}
           {!viewing && (
             <Button disabled={ready} onClick={() => send({ type: "ready" })}>
-              {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Nächste Runde"}
+              {ready ? "Warten auf Gegenseite" : finished ? "Revanche" : "Bereit"}
             </Button>
           )}
         </div>

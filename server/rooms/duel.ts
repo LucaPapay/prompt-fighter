@@ -10,6 +10,8 @@ import { tasksById } from "../rounds/tasks.ts";
 import type { RoomStore } from "../storage/store.ts";
 import { roomForPlayer, startGame } from "./rooms.ts";
 
+const intermissionMs = 30_000;
+
 export type Send = (message: ServerMessage) => void;
 
 type DuelOptions = {
@@ -28,10 +30,11 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
   const controller = new AbortController();
   const { signal } = controller;
   let timer: NodeJS.Timeout;
+  let nextRoundAt: number | undefined;
 
   function snapshot(side: Snapshot["side"]): Snapshot {
     const current = room.game?.rounds.at(-1);
-    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs,
+    return { type: "state", side, room: roomForPlayer(room, side), now: Date.now(), turnMs, nextRoundAt,
       task: current && tasksById.get(current.taskId) };
   }
 
@@ -154,6 +157,13 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
       });
       if (signal.aborted) return;
       recordVerdict(game, round.number, verdict);
+      if (game.status === "between-rounds") {
+        nextRoundAt = Date.now() + intermissionMs;
+        timer = setTimeout(() => {
+          beginRound();
+          broadcast();
+        }, intermissionMs);
+      }
     }
     broadcast();
   }
@@ -163,13 +173,18 @@ export function createDuel(room: Room, host: Send, { model, judgeModel = model, 
     const [a, b] = room.players;
     const player = side === "A" ? a : b!;
     player.ready = true;
-    if (!a.ready || !b?.ready) return;
+    if (a.ready && b?.ready) beginRound();
+  }
+
+  function beginRound() {
+    clearTimeout(timer);
+    nextRoundAt = undefined;
     if (room.game?.status === "finished") delete room.game;
     const choices = [...tasksById.keys()].filter((id) => !room.game?.rounds.some((r) => r.taskId === id));
     const taskId = choices[randomInt(choices.length)];
     if (room.game) startNextRound(room.game, taskId);
     else startGame(room, taskId);
-    a.ready = b.ready = false;
+    for (const player of room.players) if (player) player.ready = false;
     scheduleTurn();
   }
 

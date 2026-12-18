@@ -288,3 +288,44 @@ test("the common build deadline ends a retry without delaying the next turn", as
   assert.match(latestHtml(round, "B")!, /Blue/);
   assert.equal(latestHtml(round, "A"), undefined);
 });
+
+test("the intermission expires 30 seconds after the verdict even if only one player is ready", async (t) => {
+  const { duel, game, advance, submit, messages } = play(t);
+  await advance(60_000);
+  await advance(60_000);
+  submit("A", "Blue");
+  await advance(60_000);
+  const start = Date.now() + 30_000;
+  await advance(10_000);
+  duel.handle("B", { type: "ready" });
+  const state = messages.at(-1);
+  assert.ok(state?.type === "state" && state.nextRoundAt === start);
+  await advance(19_999);
+  assert.equal(game.status, "between-rounds");
+  await advance(1);
+  assert.equal(game.currentRoundNumber, 2);
+  assert.equal(game.status, "playing");
+  assert.ok(duel.room.players.every((player) => !player?.ready));
+  await advance(60_000);
+  await advance(60_000);
+  submit("A", "Blue");
+  await advance(60_000);
+  await advance(30_000);
+  assert.equal(duel.room.game, game);
+  assert.equal(game.status, "finished");
+});
+
+test("both ready skip the break and the original countdown cannot restart the next turn", async (t) => {
+  const { duel, game, advance, submit, current } = play(t);
+  await advance(60_000);
+  await advance(60_000);
+  await advance(60_000);
+  duel.handle("A", { type: "ready" });
+  duel.handle("B", { type: "ready" });
+  assert.equal(game.currentRoundNumber, 2);
+  submit("A", "Blue");
+  await advance(30_000);
+  assert.equal(current().entries.A.prompt, "Blue");
+  assert.equal(game.currentRoundNumber, 2);
+  assert.equal(current().revealed, false);
+});
