@@ -16,6 +16,9 @@ export function transaction<T>(db: DatabaseSync, write: () => T): T {
 export function migrate(db: DatabaseSync) {
   transaction(db, () => {
     const version = db.prepare("PRAGMA user_version").get()!.user_version;
+    if (typeof version !== "number" || version < 0 || version > 4) {
+      throw new Error("Unsupported Prompt Fighter database version");
+    }
     if (version === 0) db.exec(`
       CREATE TABLE tasks (
         id TEXT PRIMARY KEY,
@@ -83,19 +86,22 @@ export function migrate(db: DatabaseSync) {
       ) STRICT;
       PRAGMA user_version = 1;
     `);
-    if (version === 0 || version === 1) db.exec(`
+    if (version < 2) db.exec(`
       ALTER TABLE players ADD COLUMN inventory TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE players ADD COLUMN power_up_pending INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE entries ADD COLUMN powered_up INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE turns ADD COLUMN item_uses TEXT NOT NULL DEFAULT '[]';
       PRAGMA user_version = 2;
     `);
-    if (version === 0 || version === 1 || version === 2) db.exec(`
+    if (version < 3) db.exec(`
       ALTER TABLE rounds ADD COLUMN wheel TEXT;
       ALTER TABLE turns ADD COLUMN reward TEXT;
       PRAGMA user_version = 3;
     `);
-    else if (version !== 3) throw new Error("Unsupported Prompt Fighter database version");
+    if (version < 4) db.exec(`
+      ALTER TABLE turns ADD COLUMN wheel TEXT;
+      PRAGMA user_version = 4;
+    `);
 
     // The catalog follows the bundled tasks. Past rounds retain their original wording.
     const saveTask = db.prepare(`

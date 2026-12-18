@@ -22,12 +22,12 @@ Each player can submit once. Except for Spion, prompts stay hidden until each pl
 
 After turn three, the judge compares the task and two anonymous final documents. Functionality takes priority, followed by usability and design. If judging fails after a retry, both builds and the score stay in place. The server retries after 15 seconds, doubling the delay up to five minutes while the room remains open. The sole submitted build wins by default. If both builds are empty, a coin flip decides the round. The next round starts 30 seconds after the verdict or as soon as both players click **Bereit**. A rematch still requires both players to opt in. Each room draws randomly from 15 challenges without replacement across rounds and rematches. After all 15, the pool refills. A match always uses distinct challenges. Each round starts with fresh chats.
 
-## Round wheel and items
+## Turn wheel and items
 
-Round one has no wheel. Before rounds two and three the server draws one of six equally likely sectors for the whole room. The first turn’s clock starts after the three-second spin and a 1.5-second result display.
+Every round starts with a regular first turn. Before turn two and again before turn three, the server draws one of six equally likely sectors for the whole room. Each draw applies to that turn only. Its clock starts after the three-second spin and a 1.5-second result display.
 
-- **Challenge** — the same contest runs on each of the three turns. The shortest prompt, the closest to 20 words, the first valid submission or the only prompt without E/e wins, depending on the sector. The server compares original submissions before sabotage and awards one random item per win at reveal. Empty submissions and ties earn nothing. This does not affect the jury’s verdict.
-- **Mine** — one randomly selected player gets half the normal starting time or a 100-character prompt limit on all three turns. Mines expire at the end of the round and never award items.
+- **Challenge** — the shortest prompt, the closest to 20 words, the first valid submission or the only prompt without E/e wins, depending on the sector. The server compares original submissions before sabotage and awards one random item per win at reveal. Empty submissions and ties earn nothing. This does not affect the jury’s verdict.
+- **Mine** — one randomly selected player gets half the normal starting time or a 100-character prompt limit for this turn. Mines expire at the end of the turn and never award items.
 
 Inventories are visible to everyone and carry over across rounds and rematches in the same room. Players can use several saved items during one prompt window. Both submissions still trigger immediate reveal.
 

@@ -43,6 +43,7 @@ export interface Turn {
   revealed: boolean;
   uses: ItemUse[];
   firstSubmitter?: Side;
+  wheel?: Wheel;
   reward?: { side: Side; item: Item };
   entries: Record<Side, Entry>;
 }
@@ -56,7 +57,6 @@ export interface Round {
   number: number;
   taskId: Task["id"];
   turns: Turn[];
-  wheel?: Wheel;
   verdict?: Verdict;
 }
 

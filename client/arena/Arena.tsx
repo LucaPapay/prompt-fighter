@@ -4,7 +4,7 @@ import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { previewDocument } from "../preview/preview";
 import { affected, deadlineFor } from "../../shared/items";
 import { promptLimit, rules, wordCount } from "../../shared/wheel";
-import { RoundWheel } from "./RoundWheel";
+import { TurnWheel } from "./TurnWheel";
 import { SidePanel } from "./SidePanel";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -56,11 +56,8 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
   if (!round || !turn) return null;
 
   const serverNow = Math.max(state.now, now + offset);
-  const wheel = round.wheel;
-  if (wheel && serverNow < wheel.opensAt) {
-    return <RoundWheel wheel={wheel} number={round.number} now={serverNow} offset={offset} />;
-  }
-  const lastReveal = round.turns.findLast((past) => past.revealed);
+  const wheel = turn.wheel;
+  const spinning = wheel && serverNow < wheel.opensAt;
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const locked = viewing || !!mine?.prompt || turn.revealed || remaining(me) === 0;
   const judging = turn.number === 3 && Object.values(turn.entries)
@@ -78,7 +75,10 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4">
-      <Card className="gap-3 py-4">
+      {spinning && (
+        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
+      )}
+      <Card className={spinning ? "hidden" : "gap-3 py-4"}>
         <CardHeader>
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
@@ -89,12 +89,12 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
                 {wheel.target ? `Mine für ${wheel.target}` : "Challenge"} · {wheel.rule}
               </Badge>
               <CardDescription>{rules[wheel.rule]}</CardDescription>
-              {!wheel.target && (lastReveal ? (
+              {!wheel.target && (
                 <Badge variant="outline">
-                  Zug {lastReveal.number} · {lastReveal.reward
-                    ? `${lastReveal.reward.side} gewinnt ${lastReveal.reward.item}` : "Kein Item"}
+                  {!turn.revealed ? "Gewinn · Ein Item" : turn.reward
+                    ? `${turn.reward.side} gewinnt ${turn.reward.item}` : "Kein Item"}
                 </Badge>
-              ) : <Badge variant="outline">Ein Item pro gewonnenem Zug</Badge>)}
+              )}
             </div>
           )}
         </CardHeader>
@@ -115,7 +115,8 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         )}
       </Card>
 
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
+      {/* Keep the preview frames mounted between turns. */}
+      <div className={spinning ? "hidden" : "grid min-h-0 flex-1 grid-cols-2 gap-4"}>
         {sides.map((side) => (
           <SidePanel key={side} side={side} wins={side === "A" ? game.scoreA : game.scoreB} me={me} player={player(side)} round={round} turn={turn} drafts={drafts}
             preview={previewDocument(round, turn, drafts, side)}
@@ -149,7 +150,7 @@ export function Arena({ state, game, player, drafts, spyText, live, offset, send
         <div role="status">
           <Shimmer>{judging ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
-      ) : !viewing && (
+      ) : !viewing && !spinning && (
         <PromptInput onSubmit={({ text }) => submit(text)}>
           <PromptInputBody>
             <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={promptLimit(wheel, me)}

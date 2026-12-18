@@ -89,12 +89,13 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
   }
 
   function scheduleTurn() {
-    const round = room.game!.rounds.at(-1)!;
-    const turn = round.turns.at(-1)!;
-    const start = turn.number === 1 && round.wheel ? round.wheel.opensAt : Date.now();
+    const turn = room.game!.rounds.at(-1)!.turns.at(-1)!;
+    const now = Date.now();
+    if (turn.number > 1) turn.wheel = spin(now + spinMs + resultMs);
+    const start = turn.wheel?.opensAt ?? now;
     turn.deadline = start + turnMs;
-    if (round.wheel?.rule === "Zeitmine") {
-      turn.entries[round.wheel.target].mineDeadline = start + turnMs / 2;
+    if (turn.wheel?.rule === "Zeitmine") {
+      turn.entries[turn.wheel.target].mineDeadline = start + turnMs / 2;
     }
     for (const player of room.players) {
       if (!player) continue;
@@ -115,8 +116,7 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       timer = setTimeout(() => finishIfDue(turn), reveal - now);
       return;
     }
-    const wheel = room.game!.rounds.at(-1)!.wheel;
-    const winner = wheel && challengeWinner(wheel, turn);
+    const winner = turn.wheel && challengeWinner(turn.wheel, turn);
     const jobs = revealPrompts(turn, now);
     if (winner) {
       const item = pool[randomInt(pool.length)];
@@ -206,10 +206,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
       id !== lastTask && !room.game?.rounds.some((round) => round.taskId === id));
     const taskId = choices[randomInt(choices.length)];
     remainingTasks.delete(taskId);
-    if (room.game) {
-      startNextRound(room.game, taskId);
-      room.game.rounds.at(-1)!.wheel = spin(Date.now() + spinMs + resultMs);
-    } else startGame(room, taskId);
+    if (room.game) startNextRound(room.game, taskId);
+    else startGame(room, taskId);
     for (const player of room.players) if (player) player.ready = false;
     scheduleTurn();
   }
@@ -230,8 +228,8 @@ export function createDuel(room: Room, host: Send, options: DuelOptions) {
     }
 
     const now = Date.now();
-    if (round.wheel && now < round.wheel.opensAt) return error("Das Rad dreht sich noch.");
-    const limit = promptLimit(round.wheel, side);
+    if (turn.wheel && now < turn.wheel.opensAt) return error("Das Rad dreht sich noch.");
+    const limit = promptLimit(turn.wheel, side);
     const other = opposite(side);
     if (command.type === "typing") {
       // Only a live spy receives keystrokes. Never persist or broadcast them.

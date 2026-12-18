@@ -10,9 +10,10 @@ const x = radius * Math.sin(Math.PI / sectors.length);
 const y = -radius * Math.cos(Math.PI / sectors.length);
 const wedge = `M0 0 L${-x} ${y} A${radius} ${radius} 0 0 1 ${x} ${y} Z`;
 
-export function RoundWheel({ wheel, number, now, offset }: {
+export function TurnWheel({ wheel, round, turn, now, offset }: {
   wheel: Wheel;
-  number: number;
+  round: number;
+  turn: number;
   now: number;
   offset: number;
 }) {
@@ -36,8 +37,8 @@ export function RoundWheel({ wheel, number, now, offset }: {
     <div className="grid min-h-0 flex-1 place-items-center">
       <Card className="w-full max-w-lg">
         <CardHeader className="justify-items-center">
-          <Badge variant="outline">Runde {number}</Badge>
-          <CardTitle>Rundenrad</CardTitle>
+          <Badge variant="outline">Runde {round} · Zug {turn}/3</Badge>
+          <CardTitle>Glücksrad</CardTitle>
         </CardHeader>
         <CardContent className="grid justify-items-center gap-3">
           <div className="grid justify-items-center">
@@ -69,7 +70,7 @@ export function RoundWheel({ wheel, number, now, offset }: {
             ) : (
               <>
                 <CardTitle>Challenge oder Mine?</CardTitle>
-                <CardDescription>Die Regel gilt für alle drei Züge dieser Runde.</CardDescription>
+                <CardDescription>Die Regel gilt nur für Zug {turn}.</CardDescription>
               </>
             )}
           </div>

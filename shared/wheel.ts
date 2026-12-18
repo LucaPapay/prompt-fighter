@@ -22,8 +22,8 @@ export const rules: Record<Sector, string> = {
   Punktlandung: "Wer näher an 20 Wörtern liegt, gewinnt.",
   Blitzrunde: "Die erste gültige Abgabe gewinnt.",
   "Ohne E": "Wer als einzige Seite ohne „e“ oder „E“ auskommt, gewinnt.",
-  Zeitmine: "Nur die halbe Eingabezeit in jedem Zug.",
-  Zeichenmine: `Nur ${mineLimit} Zeichen pro Prompt.`,
+  Zeitmine: "Für diesen Zug bleibt nur die halbe Eingabezeit.",
+  Zeichenmine: `Nur ${mineLimit} Zeichen für diesen Zug.`,
 };
 
 export function wordCount(text: string) {

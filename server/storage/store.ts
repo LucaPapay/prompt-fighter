@@ -36,12 +36,13 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     RETURNING id
   `);
   const saveRound = db.prepare(`
-    INSERT INTO rounds (game_id, round_number, task_id, task_title, task_description, wheel)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO rounds (game_id, round_number, task_id, task_title, task_description)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number) DO NOTHING
   `);
   const saveTurn = db.prepare(`
-    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed, item_uses, reward) VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO turns (game_id, round_number, turn_number, deadline, revealed, item_uses, reward, wheel)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (game_id, round_number, turn_number) DO UPDATE SET
       deadline = excluded.deadline, revealed = excluded.revealed, item_uses = excluded.item_uses, reward = excluded.reward
   `);
@@ -71,10 +72,10 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
     // A game is bounded to three rounds of three turns. Only finalized HTML is part of state.
     for (const round of game.rounds) {
       const task = tasksById.get(round.taskId)!;
-      saveRound.run(id, round.number, task.id, task.title, task.description, round.wheel ? JSON.stringify(round.wheel) : null);
+      saveRound.run(id, round.number, task.id, task.title, task.description);
       for (const turn of round.turns) {
         saveTurn.run(id, round.number, turn.number, turn.deadline, Number(turn.revealed), JSON.stringify(turn.uses),
-          turn.reward ? JSON.stringify(turn.reward) : null);
+          turn.reward ? JSON.stringify(turn.reward) : null, turn.wheel ? JSON.stringify(turn.wheel) : null);
         for (const entry of Object.values(turn.entries)) {
           saveEntry.run(id, round.number, turn.number, entry.side,
             entry.prompt ?? null, entry.agentReply ?? null, entry.html ?? null, Number(!!entry.poweredUp));
@@ -108,7 +109,9 @@ export function openStore(path = join(homedir(), ".prompt-fighter", "prompt-figh
   function history(roomId: number) {
     return db.prepare(`
       SELECT r.code, r.closed_at, g.id AS game_id, g.score_a, g.score_b, g.current_round, g.status,
-        a.round_number, a.task_id, a.task_title, a.task_description, a.wheel, t.turn_number, t.deadline, t.revealed, t.reward,
+        a.round_number, a.task_id, a.task_title, a.task_description, t.turn_number, t.deadline, t.revealed, t.reward,
+        -- Earlier matches used a single spin for the whole round.
+        COALESCE(t.wheel, a.wheel) AS wheel,
         e.side, p.name, p.ready, p.inventory, p.power_up_pending, t.item_uses, e.powered_up, e.prompt, e.agent_reply, e.html, v.winner_side, v.reason
       FROM rooms r JOIN games g ON g.room_id = r.id
       JOIN rounds a ON a.game_id = g.id
