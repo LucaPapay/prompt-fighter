@@ -1,13 +1,15 @@
-import { useState } from "react";
-import { maxRounds } from "../../shared/game";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { RoyaleReel } from "./TurnWheel";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import type { Command } from "../../shared/messages";
-import { maxPlayers, minPlayers, type RoyaleState } from "../../shared/royale";
-import { maxPromptLength } from "../../shared/wheel";
+import { maxPlayers, minPlayers, royaleRounds, royaleRules, type RoyaleState } from "../../shared/royale";
+import { maxPromptLength, wordCount } from "../../shared/wheel";
 import { sandboxDocument } from "../../shared/preview";
 import { useAutoSubmit, useNow } from "./use-turn-clock";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import { PromptInput, PromptInputBody, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
 import { MatchBanner } from "@/components/match-banner";
@@ -15,7 +17,7 @@ import { PlayerCard } from "@/components/player-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Star, Trophy } from "lucide-react";
+import { Check, Maximize2, Minimize2, Star, Target, Timer, Trophy } from "lucide-react";
 
 type Props = { state: RoyaleState; send: (command: Command) => void };
 
@@ -46,22 +48,14 @@ function Waiting({ state, send, copied, onCopy }: Props & { copied: boolean; onC
 }
 
 function Workshop({ state, send, live, offset }: Props & { live: boolean; offset: number }) {
-  const { me, phase, players, chat, draft, preview, deadline } = state;
+  const { me, phase, chat, draft, preview, deadline } = state;
   const [input, setInput] = useState<{ deadline: number; text: string }>();
   const prompt = input && input.deadline === deadline ? input.text : "";
-  const open = phase === "prompt" && me !== "viewer" && !chat.at(-1)?.prompt;
+  const open = phase === "prompt" && me !== "viewer" && !chat[0]?.prompt;
   useAutoSubmit(prompt, open ? deadline : undefined, deadline, offset, send);
   const html = draft?.html ?? preview;
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {players.map((p) => (
-          <Badge key={p.id} variant={p.id === me ? "default" : "secondary"}>
-            {p.name} · {p.offline ? "Platz reserviert" : p.building ? (p.id === me && draft?.progress) || "Agent arbeitet" : phase === "prompt"
-              ? p.submitted ? "Abgegeben" : "Schreibt" : p.submitted ? "Fertig" : "Ausgesetzt"}
-          </Badge>
-        ))}
-      </div>
       {me === "viewer" ? (
         <Card className="m-auto"><CardHeader><CardTitle>Die Builds bleiben bis zur Präsentation geheim.</CardTitle></CardHeader></Card>
       ) : (
@@ -69,165 +63,245 @@ function Workshop({ state, send, live, offset }: Props & { live: boolean; offset
           <WebPreview data-crit-surface>
             <WebPreviewBody title="Eigene Vorschau" srcDoc={html ? sandboxDocument(html, !!draft?.html) : ""} referrerPolicy="no-referrer" />
           </WebPreview>
-          <Conversation data-crit-surface className="rounded-lg border" aria-label="Eigener Chat" initial="instant" resize="instant">
-            <ConversationContent>
-              {chat.length === 1 && !chat[0].prompt && <ConversationEmptyState title="Privater Chat" description="Nur Ihre Prompts gehen an Ihren Agenten." />}
-              {chat.map((entry, i) => {
-                const current = i === chat.length - 1;
-                if (current && !entry.prompt && phase === "prompt") return null;
-                const reply = entry.agentReply ?? (current ? draft?.reply : undefined);
-                return (
-                  <div key={i} className="grid gap-2">
-                    <Message from="user"><MessageContent><p className="wrap-anywhere whitespace-pre-wrap">{entry.prompt ?? "Keine Abgabe"}</p></MessageContent></Message>
-                    {reply && <Message from="assistant"><MessageContent><MessageResponse skipHtml>{reply}</MessageResponse></MessageContent></Message>}
-                  </div>
-                );
-              })}
-            </ConversationContent>
-            <ConversationScrollButton />
-          </Conversation>
+          <div className="flex min-h-0 flex-col gap-3">
+            <Conversation data-crit-surface className="min-h-0 flex-1 rounded-lg border" aria-label="Eigener Chat" initial="instant" resize="instant">
+              <ConversationContent>
+                {chat.length === 1 && !chat[0].prompt && <ConversationEmptyState title="Privater Chat" description="Nur Ihre Prompts gehen an Ihren Agenten." />}
+                {chat.map((entry, i) => {
+                  const current = i === chat.length - 1;
+                  if (current && !entry.prompt && phase === "prompt") return null;
+                  const reply = entry.agentReply ?? (current ? draft?.reply : undefined);
+                  return (
+                    <div key={i} className="grid gap-2">
+                      <Message from="user"><MessageContent><p className="wrap-anywhere whitespace-pre-wrap">{entry.prompt ?? "Keine Abgabe"}</p></MessageContent></Message>
+                      {reply && <Message from="assistant"><MessageContent><MessageResponse skipHtml>{reply}</MessageResponse></MessageContent></Message>}
+                    </div>
+                  );
+                })}
+              </ConversationContent>
+              <ConversationScrollButton />
+            </Conversation>
+            {open && deadline !== undefined ? (
+              <div className="composer-pill grid gap-1">
+                <CardDescription className="px-3">{wordCount(prompt)} Wörter · {[...prompt.trim()].length} Zeichen · Automatische Abgabe</CardDescription>
+                <PromptInput key={deadline} onSubmit={({ text }) => {
+                  if (text.trim()) send({ type: "prompt", deadline, text: text.trim() });
+                }}>
+                  <PromptInputBody>
+                    <PromptInputTextarea aria-label="Ihr Prompt" className="min-h-16 py-4 pl-5" value={prompt} maxLength={maxPromptLength}
+                      onChange={(e) => setInput({ deadline, text: e.target.value })}
+                      placeholder={live ? "Was soll Ihr Agent bauen?" : "Demo · Dunkelmodus, große Schrift, Animation, Neustart"} />
+                  </PromptInputBody>
+                  <InputGroupAddon align="inline-end" className="self-end pr-3 pb-3">
+                    <PromptInputSubmit className="size-9" disabled={!prompt.trim()} aria-label="Prompt senden" />
+                  </InputGroupAddon>
+                </PromptInput>
+              </div>
+            ) : (
+              <Shimmer>{phase === "building" ? "Die Agenten arbeiten …" : "Warten auf die weiteren Abgaben …"}</Shimmer>
+            )}
+          </div>
         </div>
-      )}
-      {open && deadline !== undefined ? (
-        <PromptInput key={deadline} onSubmit={({ text }) => {
-          if (text.trim()) send({ type: "prompt", deadline, text: text.trim() });
-        }}>
-          <PromptInputBody>
-            <PromptInputTextarea aria-label="Ihr Prompt" value={prompt} maxLength={maxPromptLength}
-              onChange={(e) => setInput({ deadline, text: e.target.value })}
-              placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo · Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
-          </PromptInputBody>
-          <PromptInputFooter>
-            <CardDescription>Ein Prompt pro Runde · Automatische Abgabe kurz vor Ablauf</CardDescription>
-            <PromptInputSubmit disabled={!prompt.trim()} aria-label="Prompt senden" />
-          </PromptInputFooter>
-        </PromptInput>
-      ) : (
-        <Shimmer>{phase === "building" ? "Die Agenten arbeiten …" : "Warten auf die weiteren Abgaben …"}</Shimmer>
       )}
     </>
   );
 }
 
 const label = (index: number) => "Build " + String.fromCharCode(65 + index);
+const signed = (n: number) => n < 0 ? "− " + Math.abs(n) : "+ " + n;
+const toggle = (list: number[], i: number) => list.includes(i) ? list.filter((n) => n !== i) : [...list, i];
+
+// Give every sandbox a usable desktop viewport even in a five-column ballot.
+function Preview({ html, index }: RoyaleState["builds"][number]) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      if (contentRect.width && contentRect.height) setScale(Math.min(1, contentRect.width / 640, contentRect.height / 400));
+    });
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="min-h-0 flex-1 overflow-hidden">
+      <WebPreview data-crit-surface style={{ width: 100 / scale + "%", height: 100 / scale + "%", transformOrigin: "top left", transform: "scale(" + scale + ")" }}>
+        <WebPreviewBody title={label(index)} srcDoc={sandboxDocument(html)} referrerPolicy="no-referrer" />
+      </WebPreview>
+    </div>
+  );
+}
 
 function Gallery({ state, send }: Props) {
-  const { me, phase, builds, results, winner, ownBuild, players, deadline, voteLimit, voted } = state;
+  const { me, phase, builds, ownBuild, players, deadline, voteLimit, voted } = state;
   const [favorites, setFavorites] = useState<number[]>([]);
-  const [selected, setSelected] = useState<number>();
+  const [expanded, setExpanded] = useState<number>();
   const [choices, setChoices] = useState<number[]>([]);
   const player = players.find((p) => p.id === me);
-  const showing = phase === "showcase";
-  const active = builds.find((b) => b.index === selected) ?? builds.find((b) => b.index === winner) ?? builds[0];
-  const winnerName = winner === undefined ? undefined : results?.[winner].author;
-  const finished = phase === "finished";
-  const champions = state.champions ?? [];
-  const wonMatch = champions.some((p) => p.id === me);
-  const overall = champions.length === 0 ? "Kein Rundensieg" : champions.length === 1
-    ? champions[0].name + " gewinnt das Spiel" : "Geteilter Sieg · " + champions.map((p) => p.name).join(", ");
-  const toggle = (list: number[], i: number) => list.includes(i) ? list.filter((n) => n !== i) : [...list, i];
-
+  if (phase === "showcase") {
+    const [active] = builds;
+    return (
+      <>
+        <Preview key={active.index} {...active} />
+        <div className="flex items-center justify-between gap-2">
+          <Badge>{label(active.index)} · {active.index + 1}/{state.buildCount}</Badge>
+          {player && <>
+            {active.index === ownBuild ? <Badge variant="outline">Eigener Build</Badge> :
+              <Button variant="outline" aria-pressed={favorites.includes(active.index)} onClick={() => setFavorites(toggle(favorites, active.index))}>
+                <Star />{favorites.includes(active.index) ? "Gemerkt" : "Merken"}
+              </Button>}
+            <Button disabled={player.ready} onClick={() => send({ type: "skip", deadline: deadline! })}>
+              {player.ready ? "Warten auf die Gruppe" : "Weiter"}
+            </Button>
+          </>}
+        </div>
+      </>
+    );
+  }
+  const count = expanded === undefined ? builds.length : 1;
+  const columns = count <= 3 ? count : Math.ceil(count / 2);
   return (
     <>
-      {results && (
-        <MatchBanner open tone={!player ? "neutral" : finished ? !champions.length ? "neutral" : wonMatch ? "victory" : "defeat"
-          : winner === undefined ? "neutral" : player.id === results[winner].id ? "victory" : "defeat"}
-          title={finished ? "Battle Royale entschieden" : "Rundenergebnis"}
-          subtitle={finished ? overall : winnerName ? winnerName + " gewinnt die Runde" + (state.byLot ? " · Losentscheid" : "") : "Keine Wertung · Kein Rundensieg"} />
-      )}
-      <div className={showing ? "min-h-0 flex-1" : "grid min-h-0 flex-1 grid-cols-[1fr_24rem] grid-rows-1 gap-4"}>
-        {active ? (
-          <WebPreview key={active.index} data-crit-surface>
-            <WebPreviewBody title={label(active.index)} srcDoc={sandboxDocument(active.html)} referrerPolicy="no-referrer" />
-          </WebPreview>
-        ) : <Card><CardHeader><CardTitle>Keine spielbare Version</CardTitle></CardHeader></Card>}
-        {!showing && (
-          <Card className="min-h-0 overflow-y-auto">
-            <CardHeader>
-              <CardTitle>{results ? "Ergebnisse" : phase === "runoff" ? "Stichwahl" : "Geheime Abstimmung"}</CardTitle>
-              <CardDescription>{results ? "Alle Builds lassen sich erneut ausprobieren."
-                : !player ? "Die Gruppe stimmt ab." : voted ? "Stimme abgegeben." : voteLimit === 2 ? "Zwei verschiedene Favoriten auswählen." : "Einen Favoriten auswählen."}</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-2">
-              {builds.map(({ index }) => {
-                const result = results?.[index];
-                return (
-                  <div key={index} className="flex items-center gap-2">
-                    <Button className="flex-1" size="sm" variant={active.index === index ? "default" : "outline"} onClick={() => setSelected(index)}>
-                      {favorites.includes(index) && <Star />}{winner === index && <Trophy />}{label(index)}
-                    </Button>
-                    {result ? (
-                      <Badge variant="secondary">{result.author} · {result.votes}{result.runoff !== undefined && " · Stichwahl " + result.runoff}</Badge>
-                    ) : player && (
-                      <Button size="sm" variant={choices.includes(index) ? "default" : "outline"}
-                        disabled={voted || index === ownBuild || (choices.length >= voteLimit && !choices.includes(index))}
-                        aria-pressed={choices.includes(index)} onClick={() => setChoices(toggle(choices, index))}>
-                        {index === ownBuild ? "Eigener Build" : choices.includes(index) ? "Gewählt" : "Wählen"}
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-              {state.winningPrompts?.map((text, i) => <CardDescription key={i} className="wrap-anywhere">Siegerprompt · {text ?? "Keine Abgabe"}</CardDescription>)}
-            </CardContent>
-          </Card>
-        )}
+      <div className="flex items-center gap-3">
+        <CardTitle>{phase === "runoff" ? "Finale Stichwahl" : "Geheime Abstimmung"}</CardTitle>
+        <CardDescription>{!player ? "Die Gruppe stimmt ab." : voted ? "Warten auf die Gruppe …"
+          : voteLimit === 1 ? "Einen Favoriten auswählen." : voteLimit + " verschiedene Favoriten auswählen."}</CardDescription>
+        {player && <Button className="ml-auto" disabled={voted || choices.length !== voteLimit}
+          onClick={() => send({ type: "vote", choices, deadline: deadline! })}>
+          {voted ? "Abgeschlossen" : "Abstimmen · " + choices.length + "/" + voteLimit}
+        </Button>}
       </div>
-      <div className="flex items-center justify-between gap-2">
-        {showing ? (
-          <>
-            <Badge>{label(active.index)} · {active.index + 1}/{state.buildCount}</Badge>
-            {player && <>
-              {active.index === ownBuild ? <Badge variant="outline">Eigener Build</Badge> :
-                <Button variant="outline" onClick={() => setFavorites(toggle(favorites, active.index))}>
-                  <Star />{favorites.includes(active.index) ? "Gemerkt" : "Merken"}
-                </Button>}
-              <Button disabled={player.ready} onClick={() => send({ type: "skip", deadline: deadline! })}>
-                {player.ready ? "Warten auf die Gruppe" : "Weiter"}
-              </Button>
-            </>}
-          </>
-        ) : results ? (
-          <>
-            <CardDescription>{finished ? "Endstand nach Runde " + state.round : "Nächste Runde nach Ablauf der Zeit oder sobald alle bereit sind"}</CardDescription>
-            {player && <Button disabled={player.ready || players.length < minPlayers} onClick={() => send({ type: "ready" })}>
-              {player.ready ? "Warten auf die Gruppe" : finished ? "Revanche" : "Bereit"}
-            </Button>}
-          </>
-        ) : player && (
-          <Button disabled={voted || choices.length !== voteLimit} onClick={() => send({ type: "vote", choices, deadline: deadline! })}>
-            {voted ? "Abgegeben" : "Abstimmen · " + choices.length + "/" + voteLimit}
-          </Button>
-        )}
+      <div className="grid min-h-0 flex-1 auto-rows-fr gap-3" style={{ gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))" }}>
+        {builds.map((build) => {
+          const { index } = build;
+          const selected = choices.includes(index);
+          const own = index === ownBuild;
+          return (
+            <Card key={index} className={expanded !== undefined && expanded !== index ? "hidden" : "min-h-0 min-w-0 gap-2 p-2"}>
+              <div className="flex items-center gap-1">
+                <Badge variant={selected ? "default" : "outline"}>{favorites.includes(index) && <Star />}{label(index)}</Badge>
+                {build.taskTitle && <CardDescription className="truncate">{build.taskTitle}</CardDescription>}
+                <Button className="ml-auto" variant="ghost" size="icon-sm"
+                  aria-label={expanded === undefined ? label(index) + " vergrößern" : "Alle anzeigen"}
+                  onClick={() => setExpanded(expanded === undefined ? index : undefined)}>
+                  {expanded === undefined ? <Maximize2 /> : <Minimize2 />}
+                </Button>
+              </div>
+              <Preview {...build} />
+              {player && <Button size="sm" variant={selected ? "default" : "outline"}
+                disabled={voted || own || (choices.length >= voteLimit && !selected)}
+                aria-pressed={selected} onClick={() => setChoices(toggle(choices, index))}>
+                {own ? "Eigener Build" : selected ? <><Check />Gewählt</> : "Wählen"}
+              </Button>}
+            </Card>
+          );
+        })}
       </div>
     </>
   );
 }
 
-export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
-  live: boolean; offset: number; copied: boolean; onCopy: () => void;
+function Results({ state, send }: Props) {
+  const { players, me, phase, champion, builds } = state;
+  const rows = state.results!;
+  const finished = phase === "finished";
+  const player = players.find((p) => p.id === me);
+  const victor = rows.find((row) => row.id === champion);
+  const [selected, setSelected] = useState<number>();
+  const active = builds.find((b) => b.index === selected)
+    ?? builds.find((b) => b.index === (finished ? victor?.index : rows.find((r) => r.winningPrompt)?.index)) ?? builds[0];
+  const result = rows.find((row) => row.index !== undefined && row.index === active?.index);
+  const title = finished ? victor ? victor.name + " gewinnt das Spiel" : "Keine Wertung" : "Runde " + state.round + " abgeschlossen";
+  return (
+    <>
+      {finished && <MatchBanner open tone={!player || !victor ? "neutral" : champion === me ? "victory" : "defeat"}
+        title={title} subtitle={victor ? victor.points + " Punkte" + (state.byLot ? " · Losentscheid" : victor.runoff !== undefined ? " · Stichwahl gewonnen" : "") : "Kein spielbarer Build"} />}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(32rem,42%)] grid-rows-1 gap-4">
+        <div className="flex min-h-0 flex-col gap-3">
+          {active ? <Preview key={active.index} {...active} /> : <Card><CardHeader><CardTitle>Keine spielbare Version</CardTitle></CardHeader></Card>}
+          {result && <CardDescription className="max-h-24 overflow-y-auto wrap-anywhere">
+            <b>{label(active.index)} · {result.name}</b>{result.winningPrompt && " · Siegerprompt · " + result.winningPrompt}
+          </CardDescription>}
+        </div>
+        <Card className="min-h-0 gap-3 overflow-y-auto p-4">
+          <CardTitle>{finished ? "Endstand" : title}</CardTitle>
+          <CardDescription>Stimmen + Sonderregel = Rundenpunkte · Gesamt nach Runde {state.round}</CardDescription>
+          {rows.map((row) => (
+            <div key={row.id} className="flex items-center gap-2">
+              <Button size="sm" variant={active && row.index === active.index ? "default" : "outline"} className="w-20"
+                disabled={row.index === undefined} onClick={() => setSelected(row.index)}>
+                {row.index === undefined ? "–" : label(row.index)}
+              </Button>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="truncate">{row.name}{row.id === me && " (Sie)"}</CardTitle>
+                <CardDescription className="truncate" title={row.detail}>{row.votes} {signed(row.bonus)} = {row.votes + row.bonus}
+                  {row.detail && " · " + row.detail}{row.runoff !== undefined && " · Stichwahl " + row.runoff}</CardDescription>
+              </div>
+              <Badge variant={row.id === champion ? "default" : "secondary"}>{row.id === champion && <Trophy />}{row.points} Pkt.</Badge>
+            </div>
+          ))}
+        </Card>
+      </div>
+      <div className="flex items-center justify-between">
+        <CardDescription>{finished ? "Alle fünf Runden gespielt" : "Nächste Runde nach Ablauf der Zeit oder sobald alle bereit sind"}</CardDescription>
+        {player && <Button disabled={player.ready || players.length < minPlayers} onClick={() => send({ type: "ready" })}>
+          {player.ready ? "Warten auf die Gruppe" : finished ? "Revanche" : "Bereit"}
+        </Button>}
+      </div>
+    </>
+  );
+}
+
+export function Royale({ state, send, live, offset, copied, onCopy, menu }: Props & {
+  live: boolean; offset: number; copied: boolean; onCopy: () => void; menu?: ReactNode;
 }) {
-  const now = useNow() + offset;
-  const { phase, task, round, deadline } = state;
-  const workshop = phase === "prompt" || phase === "building";
+  const now = Math.max(state.now, useNow() + offset);
+  const { phase, task, round, deadline, wheel } = state;
   if (phase === "lobby") return <Waiting state={state} send={send} copied={copied} onCopy={onCopy} />;
+  const spinning = wheel && now < wheel.opensAt;
+  const workshop = phase === "prompt" || phase === "building";
+  const runoff = phase === "runoff";
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
-      <Card className="py-3">
-        <CardHeader>
-          <CardTitle>{task?.title}</CardTitle>
-          <CardDescription>{task?.description}</CardDescription>
-          <CardAction className="flex gap-2">
-            <Badge variant="secondary">Battle Royale · Runde {round}/{maxRounds}</Badge>
-            {deadline !== undefined && <Badge>{Math.max(0, Math.ceil((deadline - now) / 1000))} s</Badge>}
-          </CardAction>
-          <div className="col-span-full flex flex-wrap gap-1">
-            {state.players.map((p) => <Badge key={p.id} variant="outline"><Trophy /> {p.name} · {p.wins}</Badge>)}
+      {spinning && (
+        <Dialog open>
+          <DialogContent showCloseButton={false} className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Runde {round} startet · {task?.title}</DialogTitle>
+              <DialogDescription>{task?.description}</DialogDescription>
+            </DialogHeader>
+            <RoyaleReel wheel={wheel} round={round} now={now} offset={offset} />
+          </DialogContent>
+        </Dialog>
+      )}
+      <Card className="gap-2 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <Badge variant="secondary">Runde {round}/{royaleRounds}</Badge>
+          <div className="min-w-0 flex-1">
+            <CardTitle className="flex items-center gap-2 text-xl"><Target className="size-5" />{runoff ? "Gleichstand an der Spitze" : task?.title}</CardTitle>
+            <CardDescription>{runoff ? "Eine Stimme entscheidet zwischen den letzten spielbaren Builds der Führenden." : task?.description}</CardDescription>
           </div>
-        </CardHeader>
+          {!spinning && wheel && !runoff && (
+            <div className="max-w-sm">
+              <Badge variant="outline">{wheel.rule}</Badge>
+              <CardDescription>{royaleRules[wheel.rule]}</CardDescription>
+            </div>
+          )}
+          {!spinning && deadline !== undefined && <Badge><Timer />{Math.max(0, Math.ceil((deadline - now) / 1000))} s</Badge>}
+          {menu}
+        </div>
+        {!state.results && <div className="flex flex-wrap gap-1">
+          {state.players.map((p) => (
+            <Badge key={p.id} variant={p.id === state.me ? "default" : "outline"}>
+              {p.name} · {p.points} Pkt.
+              {p.offline ? " · Offline" : workshop && (p.building ? " · " + (p.id === state.me && state.draft?.progress || "Agent arbeitet")
+                : p.submitted ? <Check /> : phase === "prompt" ? " · Schreibt" : " · Ausgesetzt")}
+            </Badge>
+          ))}
+        </div>}
       </Card>
-      {workshop ? <Workshop state={state} send={send} live={live} offset={offset} />
-        : <Gallery key={phase === "runoff" ? "runoff" : state.results ? "results" : "showcase"} state={state} send={send} />}
+      {spinning ? null : workshop ? <Workshop state={state} send={send} live={live} offset={offset} />
+        : state.results ? <Results state={state} send={send} />
+        : <Gallery key={runoff ? "runoff" : "gallery"} state={state} send={send} />}
     </section>
   );
 }

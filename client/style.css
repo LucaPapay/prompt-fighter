@@ -1,7 +1,6 @@
 @import "tailwindcss" source("./");
 @import "tw-animate-css";
 @import "@fontsource-variable/fredoka";
-@import "@fontsource/lilita-one";
 /* Streamdown (AI Elements MessageResponse) ships its own Tailwind classes. */
 @source "../node_modules/streamdown/dist/*.js";
 @custom-variant dark (&:is(.dark *));
@@ -76,41 +75,6 @@
     color: var(--foreground);
     @apply font-crit-brick;
   }
-  [data-style="storm"] {
-    --background: oklch(0.3 0.11 252);
-    --foreground: oklch(0.98 0.01 250);
-    --card: oklch(0.38 0.13 250);
-    --card-foreground: oklch(0.98 0.01 250);
-    --popover: oklch(0.38 0.13 250);
-    --popover-foreground: oklch(0.98 0.01 250);
-    --primary: oklch(0.9 0.18 98);
-    --primary-foreground: oklch(0.25 0.06 98);
-    --muted: oklch(0.22 0.09 254);
-    --muted-foreground: oklch(0.85 0.05 245);
-    --accent: oklch(0.46 0.14 248);
-    --accent-foreground: oklch(0.98 0.01 250);
-    --border: oklch(0.15 0.05 255);
-    --ring: oklch(0.9 0.18 98);
-    --destructive: oklch(0.68 0.22 25);
-    --success: oklch(0.82 0.2 145);
-    --warning: oklch(0.86 0.17 75);
-    --crit-radius: 0.375rem;
-    --crit-border: 2px;
-    --crit-font: var(--font-crit-storm, 'Lilita One', sans-serif);
-    --crit-italic: italic;
-    --crit-shadow: 3px 3px 0 rgb(0 0 0 / 0.45);
-    --crit-skew: -12deg;
-    --crit-bar: 0.75rem;
-    --crit-fill: linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 55%);
-    --rarity-common: oklch(0.75 0.01 250);
-    --rarity-uncommon: oklch(0.8 0.17 150);
-    --rarity-rare: oklch(0.75 0.14 245);
-    --rarity-epic: oklch(0.74 0.17 305);
-    --rarity-legendary: oklch(0.82 0.16 75);
-    background-color: var(--background);
-    color: var(--foreground);
-    @apply font-crit-storm;
-  }
 }
 
 :root {
@@ -127,7 +91,6 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --font-crit-brick: 'Fredoka', sans-serif;
-  --font-crit-storm: 'Lilita One', sans-serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);

@@ -41,11 +41,11 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
             <Button aria-pressed={mode === "duel"} variant={mode === "duel" ? "default" : "outline"} onClick={() => setMode("duel")}>Duell</Button>
             <Button aria-pressed={mode === "royale"} variant={mode === "royale" ? "default" : "outline"} onClick={() => setMode("royale")}>Battle Royale</Button>
           </ButtonGroup>
-          <CardDescription>Best of Five · Wer zuerst drei Runden gewinnt, gewinnt das Spiel. Pro Aufgabe gibt es einen Prompt und {turnSeconds} Sekunden Zeit.</CardDescription>
+          <CardDescription>Ein Prompt pro Runde · {turnSeconds} Sekunden Zeit.</CardDescription>
           {mode === "royale" ? (
-            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Alle testen die anonymen Ergebnisse und stimmen ab. Nach fünf Runden gewinnt die höchste Punktzahl, bei Gleichstand teilen sich die Führenden den Sieg.</CardDescription>
+            <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Jede Stimme zählt einen Punkt. Das Rad bestimmt den Bonus oder Abzug. Nach fünf Runden gewinnt die höchste Gesamtpunktzahl. Bei Gleichstand gibt es eine Stichwahl.</CardDescription>
           ) : <>
-            <CardDescription>Beide erhalten ein zufälliges Startitem. Das Rad zeigt eine Challenge um ein Item oder einen violetten Effekt für beide ohne Gewinn.</CardDescription>
+            <CardDescription>Wer zuerst drei Runden gewinnt, gewinnt das Duell. Beide erhalten ein zufälliges Startitem. Das Rad zeigt eine Challenge um ein Item oder einen violetten Effekt für beide ohne Gewinn.</CardDescription>
             {live && <CardDescription>Die Jury bewertet die Prompts und beide fertigen Lösungen.</CardDescription>}
           </>}
         </CardHeader>

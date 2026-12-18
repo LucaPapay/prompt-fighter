@@ -130,14 +130,17 @@ test("an empty round has nothing to play and goes straight to the verdict", asyn
   assert.equal(game.scoreA + game.scoreB, 1);
 });
 
-test("both players ready end the final test time early once the jury is done", async (t) => {
-  const jury = new MockLanguageModelV4({
+function testJury() {
+  return new MockLanguageModelV4({
     doGenerate: async () => {
       const result = { firstComplete: true, secondComplete: true, promptQuality: "equal", ...feedback, originality: "first", execution: "first", reason: "Blau gewinnt." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
-  const { duel, game, advance, submit } = startDuel(t, jury);
+}
+
+test("both players ready end the final test time early once the jury is done", async (t) => {
+  const { duel, game, advance, submit } = startDuel(t, testJury());
   await advance(wheelMs);
   submit("A", "Blue");
   submit("B", "Red");
@@ -367,7 +370,7 @@ test("only the opponent sees live length changes, including replacements and cle
 });
 
 test("reconnecting restores the current draft length but cannot carry it into the next round", async (t) => {
-  const { duel, current, messages, submit, advance } = play(t);
+  const { duel, current, messages, submit, advance } = play(t, testJury());
   duel.issueSeat("B");
   const ticket = messages.find((m) => m.type === "seat")!;
   const deadline = current().deadline;

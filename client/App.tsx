@@ -22,14 +22,8 @@ export function App() {
   const room = state?.room;
   const code = royale?.code ?? room?.code;
   const viewing = royale?.me === "viewer" || state?.side === "viewer";
-  // Battle Royale gets its own CritUI theme. Set on <body> so portals (tooltips, toasts) follow.
-  const inRoyale = !!royale;
-  useEffect(() => {
-    document.body.dataset.style = inRoyale ? "storm" : "brick";
-  }, [inRoyale]);
   const player = (side: Side) => room?.players[side === "A" ? 0 : 1];
-  // A running duel needs every pixel. The header comes back once it is over.
-  const inDuel = !royale && !!room?.game && room.game.status !== "finished";
+  const playing = royale ? royale.phase !== "lobby" && royale.phase !== "finished" : room?.game && room.game.status !== "finished";
   const status = (
     <>
       {!connected && <OnlineStatusBadge status="away" label="Verbinden …" />}
@@ -56,9 +50,25 @@ export function App() {
     }
   }
 
+  const menu = <>
+    {status}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Menü"><Ellipsis /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => copy("watch")}><Eye />Zuschauerlink kopieren</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" disabled={!connected} onSelect={() => send({ type: "leave" })}>
+          <LogOut />{viewing ? "Zuschauen beenden" : royale ? "Raum verlassen" : "Duell verlassen"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </>;
+
   return (
     <main inert={!connected && !!code} className="flex h-dvh flex-col gap-4 p-4">
-      {!inDuel && <><header className="flex items-center gap-3">
+      {!playing && <><header className="flex items-center gap-3">
         <Label>Prompt Fighter</Label>
         {status}
         <div className="ml-auto flex items-center gap-2">
@@ -79,28 +89,14 @@ export function App() {
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       {royale ? (
-        <Royale state={royale} live={live} send={send} offset={offset} copied={copied === "code"} onCopy={() => copy("code")} />
+        <Royale menu={playing ? menu : undefined} state={royale} live={live} send={send} offset={offset} copied={copied === "code"} onCopy={() => copy("code")} />
       ) : !state ? (
         <Lobby rooms={rooms} connected={connected} live={live} turnSeconds={turnSeconds} send={send} />
       ) : !state.room.game ? (
         <WaitingRoom room={state.room} me={state.side} player={player} send={send} copied={copied === "code"} onCopy={() => copy("code")} />
       ) : (
         <Arena state={state} game={state.room.game} player={player} drafts={drafts} spyText={spyText} opponentMask={opponentMask} live={live} offset={offset} send={send}
-          menu={<>
-            {status}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Menü"><Ellipsis /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => copy("watch")}><Eye />Zuschauerlink kopieren</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" disabled={!connected} onSelect={() => send({ type: "leave" })}>
-                  <LogOut />{viewing ? "Zuschauen beenden" : "Duell verlassen"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>} />
+          menu={menu} />
       )}
     </main>
   );

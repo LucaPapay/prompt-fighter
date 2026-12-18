@@ -1,9 +1,10 @@
 import type { LanguageModel } from "ai";
 import { randomBytes, randomInt } from "node:crypto";
-import { maxRounds, winsToFinish, type Task } from "../../shared/game.ts";
+import { type Task } from "../../shared/game.ts";
 import type { Command, LobbyRoom } from "../../shared/messages.ts";
-import { maxPlayers, minPlayers, type RoyaleEntry, type RoyalePhase, type RoyaleState } from "../../shared/royale.ts";
-import { maxPromptLength } from "../../shared/wheel.ts";
+import { maxPlayers, minPlayers, royaleRounds, royaleSectors, type RoyaleRule, type RoyaleWheel, type RoyaleEntry, type RoyalePhase, type RoyaleState } from "../../shared/royale.ts";
+import { challengePoints, votesPerPlayer } from "../rounds/royale.ts";
+import { maxPromptLength, resultMs, spinMs } from "../../shared/wheel.ts";
 import { build } from "../agents/openai.ts";
 import { tasksById } from "../rounds/tasks.ts";
 import type { Send } from "./duel.ts";
@@ -14,7 +15,8 @@ type Seat = {
   token: string;
   send: Send;
   offline?: NodeJS.Timeout;
-  wins: number;
+  points: number;
+  lastBuild?: { taskTitle: string; html: string };
   ready: boolean;
   entry: RoyaleEntry;
   draft?: RoyaleState["draft"];
@@ -23,11 +25,19 @@ type Seat = {
 
 type Options = {
   model?: LanguageModel;
+  draw?: (rules: RoyaleRule[]) => RoyaleRule;
   turnMs: number;
   updateLobby: () => void;
 };
 
-export function createRoyale(code: string, { model, turnMs, updateLobby }: Options) {
+function shuffle(players: Seat[]) {
+  for (let i = players.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [players[i], players[j]] = [players[j], players[i]];
+  }
+}
+
+export function createRoyale(code: string, { model, turnMs, updateLobby, draw = (rules) => rules[randomInt(rules.length)] }: Options) {
   const players: Seat[] = [];
   const viewers = new Set<Send>();
   const controller = new AbortController();
@@ -38,15 +48,17 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   let deadline: number | undefined;
   const lastDeadline = new Map<RoyalePhase, number>();
   let round = 0;
-  let champions: RoyaleState["champions"];
+  let wheel: RoyaleWheel | undefined;
+  const drawn = new Set<RoyaleRule>();
+  let submissions: { id: number; prompt: string }[] = [];
+  let champion: number | undefined;
+  let results: RoyaleState["results"];
   let task: Task | undefined;
   const used = new Set<string>();
   let order: Seat[] = [];
   let showing = 0;
   let candidates: number[] = [];
-  let votes: number[] = [];
-  let runoff: number[] | undefined;
-  let winner: number | undefined;
+  let finalists: Seat[] = [];
   let byLot = false;
   let voteLimit = 1;
 
@@ -59,24 +71,25 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     const voting = phase === "vote" || phase === "runoff";
     const privateTurn = phase === "prompt" || phase === "building";
     const visible = phase === "showcase" ? [showing] : voting ? candidates : result ? order.map((_, i) => i) : [];
+    const runoff = phase === "runoff";
     return {
       type: "royale", code, me: me?.id ?? "viewer", phase, now: Date.now(), deadline,
-      round, task, champions,
-      players: players.map(({ id, name, wins, ready, offline, entry }) => {
+      round, task, wheel, champion,
+      players: players.map(({ id, name, points, ready, offline, entry }) => {
         const submitted = !!entry.prompt;
-        return { id, name, wins, ready, offline: !!offline, submitted,
+        return { id, name, points, ready, offline: !!offline, submitted,
           building: phase === "building" && submitted && entry.agentReply === undefined };
       }),
       chat: privateTurn && me ? [{ prompt: me.entry.prompt, agentReply: me.entry.agentReply }] : [],
       preview: privateTurn && me ? me.entry.html : undefined,
       draft: me?.draft,
       showing, buildCount: order.length,
-      builds: visible.map((index) => ({ index, html: order[index].entry.html! })),
-      ownBuild: me && (voting || phase === "showcase") ? order.indexOf(me) : undefined,
+      builds: visible.map((index) => runoff
+        ? { index, ...finalists[index].lastBuild! }
+        : { index, html: order[index].entry.html! }),
+      ownBuild: me && (voting || phase === "showcase") ? (runoff ? finalists : order).indexOf(me) : undefined,
       voteLimit, voted: !!me?.ballot,
-      results: result ? order.map(({ id, name }, index) => ({ index, id, author: name, votes: votes[index], runoff: runoff?.[index] })) : undefined,
-      winner, byLot,
-      winningPrompts: winner === undefined ? undefined : [order[winner].entry.prompt!],
+      results: result ? results : undefined, byLot,
     };
   }
 
@@ -106,7 +119,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       return false;
     }
     const token = randomBytes(32).toString("hex");
-    players.push({ id: nextId++, name, token, send, ready: false, wins: 0, entry: {} });
+    players.push({ id: nextId++, name, token, send, ready: false, points: 0, entry: {} });
     send({ type: "seat", token, code });
     broadcast();
     updateLobby();
@@ -157,6 +170,8 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     if (duration !== undefined && onTimeout) {
       // Deadlines also identify commands, even when everyone skips in the same millisecond.
       deadline = Math.max(Date.now() + duration, (lastDeadline.get(next) ?? 0) + 1);
+      // A late ballot from the main vote must never become a runoff vote.
+      if (next === "runoff" && deadline === lastDeadline.get("vote")) deadline++;
       lastDeadline.set(next, deadline);
       timer = setTimeout(onTimeout, deadline - Date.now());
     }
@@ -167,8 +182,12 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     if (phase === "finished") {
       round = 0;
       used.clear();
-      champions = undefined;
-      for (const player of players) player.wins = 0;
+      drawn.clear();
+      champion = undefined;
+      for (const player of players) {
+        player.points = 0;
+        delete player.lastBuild;
+      }
     }
     const options = [...tasksById.values()].filter((item) => item.id !== task?.id && !used.has(item.id));
     if (!options.length) return close("Keine weitere Aufgabe verfügbar.");
@@ -178,12 +197,16 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     order = [];
     showing = 0;
     candidates = [];
-    votes = [];
-    runoff = undefined;
-    winner = undefined;
+    submissions = [];
+    results = undefined;
+    finalists = [];
     byLot = false;
     for (const player of players) player.entry = {};
-    transition("prompt", turnMs, startBuilds);
+    const rules = royaleSectors.filter((rule) => !drawn.has(rule));
+    const rule = draw(rules);
+    drawn.add(rule);
+    wheel = { rule, opensAt: Date.now() + spinMs + resultMs };
+    transition("prompt", spinMs + resultMs + turnMs, startBuilds);
     updateLobby();
   }
 
@@ -217,13 +240,10 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     }));
     if (signal.aborted) return;
     order = players.filter((p) => p.entry.html);
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    shuffle(order);
+    for (const player of order) player.lastBuild = { taskTitle: task!.title, html: player.entry.html! };
     candidates = order.map((_, index) => index);
-    votes = order.map(() => 0);
-    if (!order.length) return award();
+    if (!order.length) return countVotes();
     transition("showcase", 15_000, nextBuild);
   }
 
@@ -233,42 +253,69 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       return transition("showcase", 15_000, nextBuild);
     }
     candidates = candidates.filter((i) => players.includes(order[i]));
-    if (candidates.length <= 1) return award(candidates[0]);
-    // Freeze the ballot size even if a player leaves during voting.
-    voteLimit = players.length >= 5 && candidates.length >= 3 ? 2 : 1;
+    if (!candidates.length) return countVotes();
+    voteLimit = votesPerPlayer(players.length, candidates.length);
+    // With only one submission its author has no eligible choice.
+    if (candidates.length === 1) order[candidates[0]].ballot = [];
     transition("vote", 20_000, countVotes);
   }
 
   function countVotes() {
-    const totals = order.map(() => 0);
+    const runoff = phase === "runoff";
+    const ballot = runoff ? finalists : order;
+    const totals = ballot.map(() => 0);
     for (const player of players) {
       for (const index of player.ballot ?? []) totals[index]++;
       delete player.ballot;
     }
-    if (phase === "runoff") runoff = totals;
-    else votes = totals;
-    candidates = candidates.filter((i) => players.includes(order[i]));
-    if (!candidates.length) return award();
-    const best = Math.max(...candidates.map((i) => totals[i]));
-    candidates = candidates.filter((i) => totals[i] === best);
-    if (candidates.length > 1 && phase === "vote") {
-      voteLimit = 1;
-      return transition("runoff", 10_000, countVotes);
-    }
-    byLot = candidates.length > 1;
-    award(candidates[randomInt(candidates.length)]);
-  }
-
-  function award(index?: number) {
-    winner = index;
-    if (index !== undefined) order[index].wins++;
-    const best = Math.max(...players.map((player) => player.wins));
-    if (best >= winsToFinish || round >= maxRounds) {
-      // With three or more players the lead can be shared after round five.
-      champions = players.filter((player) => best > 0 && player.wins === best).map(({ id, name }) => ({ id, name }));
+    if (runoff) {
+      const remaining = candidates.filter((i) => players.includes(finalists[i]));
+      for (const index of candidates) {
+        results!.find((row) => row.id === finalists[index].id)!.runoff = totals[index];
+      }
+      if (remaining.length) {
+        const best = Math.max(...remaining.map((i) => totals[i]));
+        const tied = remaining.filter((i) => totals[i] === best);
+        byLot = tied.length > 1;
+        champion = finalists[tied[randomInt(tied.length)]].id;
+        results!.sort((a, b) => Number(b.id === champion) - Number(a.id === champion));
+      }
       return transition("finished");
     }
-    transition("results", 30_000, beginRound);
+
+    const adjustments = challengePoints(wheel!.rule, submissions);
+    results = players.map((player) => {
+      const index = order.indexOf(player);
+      const votes = index < 0 ? 0 : totals[index];
+      const adjustment = adjustments.get(player.id);
+      const bonus = adjustment?.bonus ?? 0;
+      player.points += votes + bonus;
+      return {
+        id: player.id, name: player.name, index: index < 0 ? undefined : index,
+        votes, bonus, detail: adjustment?.detail, points: player.points,
+      };
+    }).sort((a, b) => b.points - a.points);
+
+    const bestRound = Math.max(...results.map((row) => row.votes + row.bonus));
+    for (const row of results) {
+      if (row.index !== undefined && row.votes + row.bonus === bestRound) {
+        row.winningPrompt = order[row.index].entry.prompt;
+      }
+    }
+    if (round < royaleRounds) return transition("results", 30_000, beginRound);
+
+    // Keep round five intact. The deciding ballot uses each finalist's last playable entry.
+    const eligible = players.filter((p) => p.lastBuild);
+    const high = Math.max(...eligible.map((p) => p.points));
+    finalists = eligible.filter((p) => p.points === high);
+    if (finalists.length < 2) {
+      champion = finalists[0]?.id;
+      return transition("finished");
+    }
+    shuffle(finalists);
+    candidates = finalists.map((_, i) => i);
+    voteLimit = 1;
+    transition("runoff", 10_000, countVotes);
   }
 
   function advanceIfReady() {
@@ -303,19 +350,22 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       return error("Diese Aktion ist nicht mehr verfügbar.");
     }
     if (phase === "prompt" && command.type === "prompt") {
+      if (Date.now() < wheel!.opensAt) return error("Das Rad dreht sich noch.");
       const entry = player.entry;
       if (entry.prompt || typeof command.text !== "string" || !command.text.trim() || command.text.length > maxPromptLength) {
         return error("Dieser Prompt konnte nicht abgegeben werden.");
       }
       entry.prompt = command.text.trim();
+      submissions.push({ id: player.id, prompt: entry.prompt });
     } else if (phase === "showcase" && command.type === "skip") {
       if (player.ready) return;
       player.ready = true;
       if (!players.every((p) => p.ready)) return send(snapshot(player));
     } else if ((phase === "vote" || phase === "runoff") && command.type === "vote") {
       const { choices } = command;
+      const ballot = phase === "runoff" ? finalists : order;
       if (player.ballot || !Array.isArray(choices) || choices.length !== voteLimit || new Set(choices).size !== choices.length
-        || !choices.every((i) => candidates.includes(i) && order[i] !== player)) {
+        || !choices.every((i) => candidates.includes(i) && ballot[i] !== player)) {
         return error("Ungültige Stimmabgabe.");
       }
       player.ballot = choices;

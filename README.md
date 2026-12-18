@@ -1,6 +1,6 @@
 # Prompt Fighter
 
-A desktop game for two players in Duell or 3–10 players in Battle Royale. Each round gives everyone the same new task and 60 seconds for one prompt. First to three wins, with a maximum of five rounds.
+A desktop game for two players in Duell or 3–10 players in Battle Royale. Each round gives everyone the same new task and 60 seconds for one prompt. Duell is first to three wins. Battle Royale adds up points over five rounds.
 
 ## Play locally
 
@@ -18,9 +18,13 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 
 ## Battle Royale
 
-Select **Battle Royale** before creating a room. Guests join by code, invitation or lobby. Once all guests are ready, the host can start with 3–10 players. The roster then locks. Each player gets one private prompt per round. Builds run in parallel with the duel's model and budgets, so a full round can start 10 builder jobs. There are no items, wheel or AI judge.
+Select **Battle Royale** before creating a room. Guests join by code, invitation or lobby. Once all guests are ready, the host can start with 3–10 players. The roster then locks. Each player gets one private prompt per round. Builds run in parallel with the duel's model and budgets, so a full round can start 10 builder jobs. Before each round the wheel draws a different points challenge. The 60-second timer starts after the spin. There are no items or AI judge in this mode.
 
-Everyone gets an independent playable copy of the same anonymous build for 15 seconds at a time. Players can star favorites privately and skip when everyone is ready. After the showcase, use **Wählen** and **Abstimmen** within 20 seconds. Players cast one vote each, or two distinct votes with at least five players and three eligible builds. Own builds are excluded. A tie triggers a 10-second single-vote runoff, then a random draw if still tied. One playable build wins outright, zero builds award no point. The reveal includes authors, counts and winning prompts. The next round starts after 30 seconds or when everyone is ready. Three wins end the match early. After five rounds, the players with the most wins share first place. A match with no wins ends unscored.
+Everyone gets an independent playable copy of the same anonymous build for 15 seconds at a time. Players can star favorites privately and skip when everyone is ready. After the showcase, all playable builds appear on interactive cards. Expand any card, then choose distinct favorites and submit within 20 seconds. Self-votes are blocked. Three players get one vote each, four or five get two, and six to ten get three. Fewer playable builds can reduce that limit.
+
+Each vote adds one point. Blitzrunde, Kurz & knapp and Punktlandung give +2 for first submission, shortest prompt or closest to 20 words respectively. Earlier submissions break ties. Schlusslicht deducts 2 for the last submission. Verbotener Buchstabe deducts 1 for any E/e. Einzigartig deducts 1 for sharing any word with anyone else. Gleichgesinnt gives +1 for using a word shared by the most players (at least two). Both word challenges ignore case and punctuation, count each word once per player and apply at most once per prompt. Only valid submissions participate.
+
+The reveal shows votes, the challenge adjustment, running totals and the leading prompts. The next round starts after 30 seconds or once everyone is ready. The highest total after five rounds wins. A tie for first triggers a 10-second single-vote runoff with the leaders’ latest playable builds. Runoff votes only break the tie. A repeated tie is decided by lot. Players need a playable build in at least one round to win.
 
 Spectators can watch the presentation and results. Disconnected seats have a 90-second grace period. Play can continue with at least three remaining players. Battle Royale rooms are in memory for the session. SQLite replays and the following duel rules apply to Duell.
 
