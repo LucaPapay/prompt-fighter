@@ -4,14 +4,15 @@ import { affected } from "../../shared/items";
 import { items, type Entry, type Player, type Round, type Side, type Turn } from "../../shared/game";
 import type { Command, Draft, Snapshot } from "../../shared/messages";
 import { currentDraft, isBuilding } from "../preview/preview";
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { WebPreview, WebPreviewBody } from "@/components/ai-elements/web-preview";
 import { Inventory, LootDrop, SabotageForm } from "./Inventory";
+import { ChatDivider, EmptyPreview, OpponentEmptyChat, OwnEmptyChat, TypingDots } from "./ChatParts";
 import { useState } from "react";
-import { Check, Timer, Trophy } from "lucide-react";
+import { Bot, Check, Timer, Trophy } from "lucide-react";
 import { CooldownIndicator } from "@/components/cooldown-indicator";
 import { CurrencyCounter } from "@/components/currency-counter";
 import { PlayerCard } from "@/components/player-card";
@@ -46,7 +47,7 @@ function thinking(streaming: boolean, duration?: number) {
 }
 
 /** One player's column: live preview on top, agent chat below. */
-export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, maskedText, roomSubmitted, now, send, timer }: {
+export function SidePanel({ side, wins, me, player, round, turn, drafts, preview, submitted, expired, spiedText, maskedText, roomSubmitted, now, send, timer, composer }: {
   side: Side;
   wins: number;
   me: Snapshot["side"];
@@ -64,6 +65,8 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   send: (command: Command) => void;
   /** Seconds left and total for this side while the turn is open. */
   timer?: { remaining: number; duration: number };
+  /** Prompt box for the own column, docked at the bottom of the chat. */
+  composer?: React.ReactNode;
 }) {
   const [sabotage, setSabotage] = useState(false);
   const building = isBuilding(turn, side);
@@ -72,6 +75,7 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
   const status = round.verdict ? (round.verdict.winnerSide === side ? "Sieg" : "Niederlage")
     : building ? "Agent arbeitet" : testing ? (preview ? "Spielbereit" : "Keine Version") : !turn.revealed && submitted ? "Abgegeben"
     : turn.revealed ? "Wartet" : expired ? "Zeit abgelaufen" : "Schreibt";
+  const name = player?.name ?? side;
   const visible = round.turns.filter((past) => past.revealed || (side === me && past.entries[side].prompt));
 
   return (
@@ -104,15 +108,16 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
           onDone={() => setSabotage(false)} />
       )}
 
-      <WebPreview data-crit-surface>
+      <WebPreview data-crit-surface className="relative overflow-hidden">
         <WebPreviewBody srcDoc={preview ?? ""} title={`Vorschau ${side}`} referrerPolicy="no-referrer" />
+        {!preview && !building && <EmptyPreview own={side === me} name={name} />}
       </WebPreview>
 
-      <Conversation data-crit-surface className="rounded-lg border" aria-label={`Chat ${side}`} initial="instant" resize="instant">
-        <ConversationContent>
+      <div data-crit-surface className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-muted [background-image:radial-gradient(color-mix(in_oklch,var(--foreground)_10%,transparent)_1px,transparent_1px)] [background-size:14px_14px]">
+      <Conversation aria-label={`Chat ${side}`} initial="instant" resize="instant" className="min-h-0 flex-1">
+        <ConversationContent className="gap-3">
           {visible.length === 0 && spiedText === undefined && !maskedText && (
-            <ConversationEmptyState title={side === me ? "Noch keine Nachricht" : "Verdeckt"}
-              description={side === me ? "Ihr Prompt erscheint hier." : "Der Prompt bleibt verdeckt, bis beide abgegeben haben oder die Zeit abläuft."} />
+            side === me ? <OwnEmptyChat /> : <OpponentEmptyChat name={name} />
           )}
           {visible.map((past) => {
             const entry = past.entries[side];
@@ -120,14 +125,18 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             const reply = entry.agentReply || (live ? draft?.reply : undefined);
             return (
               <div key={past.number} className="grid gap-2">
+                <ChatDivider>Zug {past.number}</ChatDivider>
                 <Message from="user">
-                  <MessageContent>
+                  <MessageContent className="gap-0.5">
                     <p className="whitespace-pre-wrap wrap-anywhere">{entry.prompt ?? "Keine Abgabe"}</p>
+                    {entry.prompt && <span className="self-end text-[10px] opacity-70">{past.revealed ? "aufgedeckt ✓✓" : "abgegeben ✓"}</span>}
                   </MessageContent>
                 </Message>
                 {past.revealed && entry.prompt && (
                   <Message from="assistant">
                     <MessageContent>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-primary"><Bot className="size-3.5" />Agent
+                        {entry.html && <Badge variant="secondary" className="ml-auto">Version {past.number}</Badge>}</span>
                       <Reasoning isStreaming={live} defaultOpen={false}>
                         <ReasoningTrigger getThinkingMessage={thinking} />
                         <ReasoningContent>{buildTrace(entry, draft, live)}</ReasoningContent>
@@ -150,7 +159,10 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
             <Message from="user" aria-live="off">
               <MessageContent>
                 <p aria-hidden="true" className="wrap-anywhere whitespace-pre-wrap blur-[4px] select-none">{maskedText}</p>
-                <Badge variant="outline">{submitted ? "Abgegeben" : expired ? "Zeit abgelaufen" : "Verdeckt"} · {maskedText.length} Zeichen</Badge>
+                <span className="flex items-center gap-2 self-end text-[10px] opacity-70">
+                  {!submitted && !expired && <TypingDots />}
+                  {submitted ? "abgegeben ✓" : expired ? "Zeit abgelaufen" : "tippt"} · {maskedText.length} Zeichen
+                </span>
               </MessageContent>
             </Message>
           )}
@@ -158,6 +170,8 @@ export function SidePanel({ side, wins, me, player, round, turn, drafts, preview
         <ConversationScrollButton />
         <FollowLatest version={`${turn.deadline}:${turn.revealed}:${building}:${!!round.verdict}:${spiedText?.length}`} />
       </Conversation>
+      {composer && <div className="border-t bg-card p-2">{composer}</div>}
+      </div>
     </section>
   );
 }

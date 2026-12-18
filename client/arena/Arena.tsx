@@ -18,8 +18,7 @@ import { ActionProgress } from "@/components/action-progress";
 import { KeybindHint } from "@/components/keybind-hint";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Megaphone } from "lucide-react";
+import { Megaphone, Target, Zap } from "lucide-react";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 const sides: Side[] = ["A", "B"];
@@ -67,6 +66,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   useAutoSubmit(prompt, myDeadline, turnDeadline, offset, send);
 
   if (!round || !turn) return null;
+  const showChallenge = !!wheel && !spinning && !turn.revealed;
 
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
@@ -83,6 +83,34 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
     send({ type: "prompt", text, deadline: turn.deadline });
   }
 
+  // The prompt box lives inside the own chat column, like a messenger compose bar.
+  const composer = !viewing && !round.verdict && playtestSeconds <= 0 && !turn.revealed ? (
+    <PromptInput onSubmit={({ text }) => submit(text)}>
+      <PromptInputBody>
+        <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
+          value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
+          placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
+      </PromptInputBody>
+      <PromptInputFooter>
+        <PromptInputTools>
+          <CardDescription>
+            {wheel?.rule === "Punktlandung" && (
+              <StatBar className="w-48" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
+            )}
+            {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
+            {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
+            {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
+              : room.opponentSubmitted && "Gegenseite hat abgegeben"}
+          </CardDescription>
+        </PromptInputTools>
+        <div className="flex items-center gap-2">
+          {!locked && <KeybindHint keys={["Enter"]} label="Senden" />}
+          <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
+        </div>
+      </PromptInputFooter>
+    </PromptInput>
+  ) : undefined;
+
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       {spinning && (
@@ -98,22 +126,13 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
       )}
 
       {!galleryTitles && (
-        <Card className="flex-row items-center gap-3 px-4 py-2">
+        <Card className="gap-0 py-0">
+          <div className="flex items-center gap-3 px-4 py-2">
           <Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge>
           <div className="min-w-0 flex-1">
-            <CardTitle id="task">{state.task?.title}</CardTitle>
-            {turn.constraint ? (
-              <p className="flex items-baseline gap-2 text-sm font-medium">
-                <Badge>Neu in Zug {turn.number}</Badge>{turn.constraint}
-              </p>
-            ) : <CardDescription>{state.task?.description}</CardDescription>}
+            <CardTitle id="task" className="flex items-center gap-2 text-xl"><Target className="size-5 shrink-0" />{state.task?.title}</CardTitle>
+            <CardDescription>{state.task?.description}</CardDescription>
           </div>
-          {wheel && !spinning && !turn.revealed && (
-            <div className="max-w-72">
-              <Badge variant="outline">{wheel.rule}</Badge>
-              <CardDescription>{rules[wheel.rule]}</CardDescription>
-            </div>
-          )}
           <Dialog key={turn.deadline}>
             <DialogTrigger asChild><Button variant="outline" size="sm">Details</Button></DialogTrigger>
             <DialogContent>
@@ -129,6 +148,32 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
             </DialogContent>
           </Dialog>
           {menu}
+          </div>
+          {(showChallenge || turn.constraint) && (
+            <div className="flex flex-wrap items-stretch gap-2 border-t px-4 py-2">
+              {showChallenge && (
+                <div className="flex items-center gap-3 rounded-lg border-2 border-warning bg-warning/10 px-3 py-1.5 text-sm">
+                  <Zap className="size-5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-semibold uppercase">Challenge · {wheel.rule}</p>
+                    <p>{rules[wheel.rule]}</p>
+                  </div>
+                  {!viewing && wheel.rule === "Punktlandung" && (
+                    <StatBar className="w-32" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
+                  )}
+                </div>
+              )}
+              {turn.constraint && (
+                <div className="flex items-center gap-3 rounded-lg border-2 border-primary bg-primary/10 px-3 py-1.5 text-sm">
+                  <Megaphone className="size-5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-semibold uppercase">Neu vom Game Master · Zug {turn.number}</p>
+                    <p>{turn.constraint}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </Card>
       )}
 
@@ -145,6 +190,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
                 remaining: remaining(side) / 1000,
                 duration: (state.turnMs + Math.max(turn.deadline, deadlineFor(turn, side)) - turn.deadline) / 1000,
               }}
+              composer={side === me ? composer : undefined}
               maskedText={!viewing && side !== me && !turn.revealed ? opponentMask : undefined}
               spiedText={!viewing && side !== me && !turn.revealed && affected(turn, side, "Spion")
                 ? turn.entries[side].prompt ?? spyText : undefined}
@@ -208,39 +254,7 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           <Shimmer>{planning ? "Der Game Master prüft beide Versionen und ergänzt die Aufgabe …"
             : state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
-      ) : !viewing && (<>
-        {turn.constraint && (
-          <Alert>
-            <Megaphone />
-            <AlertTitle>Game Master · neu in Zug {turn.number}</AlertTitle>
-            <AlertDescription>{turn.constraint} Bau das in deinen Prompt ein.</AlertDescription>
-          </Alert>
-        )}
-        <PromptInput onSubmit={({ text }) => submit(text)}>
-          <PromptInputBody>
-            <PromptInputTextarea id="prompt" aria-label="Ihr Prompt" disabled={locked} maxLength={maxPromptLength}
-              value={prompt} onChange={(e) => setInput({ text: e.target.value, deadline: turn.deadline })}
-              placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo: Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
-          </PromptInputBody>
-          <PromptInputFooter>
-            <PromptInputTools>
-              <CardDescription>
-                {wheel?.rule === "Punktlandung" && (
-                  <StatBar className="w-48" label="Wörter" value={wordCount(prompt)} max={20} locale="de-DE" />
-                )}
-                {wheel?.rule === "Kurz & knapp" && <Badge variant="outline">{[...prompt.trim()].length} Zeichen</Badge>}
-                {wheel?.rule === "Wenig E" && <Badge variant="outline">{eCount(prompt)} × E/e</Badge>}
-                {affected(turn, me, "Spion") ? "Spion aktiv · Die Gegenseite sieht Ihren Prompt."
-                  : room.opponentSubmitted && "Gegenseite hat abgegeben"}
-              </CardDescription>
-            </PromptInputTools>
-            <div className="flex items-center gap-2">
-              {!locked && <KeybindHint keys={["Enter"]} label="Senden" />}
-              <PromptInputSubmit disabled={locked || !prompt.trim()} aria-label="Prompt senden" />
-            </div>
-          </PromptInputFooter>
-        </PromptInput>
-      </>)}
+      ) : null}
     </section>
   );
 }
