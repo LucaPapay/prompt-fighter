@@ -1,6 +1,6 @@
 # Prompt Fighter
 
-A desktop game for two players in Duell or 3–10 players in Battle Royale. Everyone gets the same task and three 60-second turns. The first to win two rounds wins the game.
+A desktop game for two players in Duell or 3–10 players in Battle Royale. Everyone gets the same task. Duell has three 60-second turns per round and Battle Royale has one. The first to win two rounds wins the game.
 
 ## Play locally
 
@@ -18,9 +18,9 @@ Open the printed URL in two desktop tabs. Enter a player name in each tab and cr
 
 ## Battle Royale
 
-Select **Battle Royale** before creating a room. Guests join by code, invitation or lobby. Once all guests are ready, the host can start with 3–10 players. The roster then locks. Each player gets three private prompts per round. Builds run in parallel with the duel's model and budgets, so a full round can start 30 builder jobs. There are no items, wheel or AI judge.
+Select **Battle Royale** before creating a room. Guests join by code, invitation or lobby. Once all guests are ready, the host can start with 3–10 players. The roster then locks. Each player gets one private prompt per round. Builds run in parallel with the duel's model and budgets, so a full round can start 10 builder jobs. There are no items, wheel or AI judge.
 
-Everyone gets an independent playable copy of the same anonymous build for 15 seconds at a time. Players can star favorites privately and skip when everyone is ready. After the showcase, use **Wählen** and **Abstimmen** within 20 seconds. Players cast one vote each, or two distinct votes with at least five players and three eligible builds. Own builds are excluded. A tie triggers a 10-second single-vote runoff, then a random draw if still tied. One playable build wins outright, zero builds award no point. The reveal includes authors, counts and winning prompts. The next round starts after 30 seconds or when everyone is ready. Two wins end the match.
+Everyone gets an independent playable copy of the same anonymous build for 15 seconds at a time. Players can star favorites privately and skip when everyone is ready. After the showcase, use **Wählen** and **Abstimmen** within 20 seconds. Players cast one vote each, or two distinct votes with at least five players and three eligible builds. Own builds are excluded. A tie triggers a 10-second single-vote runoff, then a random draw if still tied. One playable build wins outright, zero builds award no point. The reveal includes authors, counts and the winning prompt. The next round starts after 30 seconds or when everyone is ready. Two wins end the match.
 
 Spectators can watch the presentation and results. Disconnected seats have a 90-second grace period. Play can continue with at least three remaining players. Battle Royale rooms are in memory for the session. SQLite replays and the following duel rules apply to Duell.
 

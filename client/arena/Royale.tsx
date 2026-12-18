@@ -97,7 +97,7 @@ function Workshop({ state, send, live, offset }: Props & { live: boolean; offset
               placeholder={live ? "Ihr Agent kennt die Aufgabe nicht. Was soll er bauen?" : "Demo · Dunkelmodus, große Schrift, Animation, Neustart, Rot oder Grün"} />
           </PromptInputBody>
           <PromptInputFooter>
-            <CardDescription>Ein Prompt pro Zug · Automatische Abgabe kurz vor Ablauf</CardDescription>
+            <CardDescription>Ein Prompt pro Runde · Automatische Abgabe kurz vor Ablauf</CardDescription>
             <PromptInputSubmit disabled={!prompt.trim()} aria-label="Prompt senden" />
           </PromptInputFooter>
         </PromptInput>
@@ -162,7 +162,7 @@ function Gallery({ state, send }: Props) {
                   </div>
                 );
               })}
-              {state.winningPrompts?.map((text, i) => <CardDescription key={i} className="wrap-anywhere">Siegerprompt {i + 1} · {text ?? "Keine Abgabe"}</CardDescription>)}
+              {state.winningPrompts?.map((text, i) => <CardDescription key={i} className="wrap-anywhere">Siegerprompt · {text ?? "Keine Abgabe"}</CardDescription>)}
             </CardContent>
           </Card>
         )}
@@ -202,7 +202,7 @@ export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
   live: boolean; offset: number; copied: boolean; onCopy: () => void;
 }) {
   const now = useNow() + offset;
-  const { phase, task, round, turn, deadline } = state;
+  const { phase, task, round, deadline } = state;
   const workshop = phase === "prompt" || phase === "building";
   if (phase === "lobby") return <Waiting state={state} send={send} copied={copied} onCopy={onCopy} />;
   return (
@@ -212,7 +212,7 @@ export function Royale({ state, send, live, offset, copied, onCopy }: Props & {
           <CardTitle>{task?.title}</CardTitle>
           <CardDescription>{task?.description}</CardDescription>
           <CardAction className="flex gap-2">
-            <Badge variant="secondary">Battle Royale · Runde {round}{workshop && " · Zug " + turn + "/3"}</Badge>
+            <Badge variant="secondary">Battle Royale · Runde {round}{workshop && " · One Shot"}</Badge>
             {deadline !== undefined && <Badge>{Math.max(0, Math.ceil((deadline - now) / 1000))} s</Badge>}
           </CardAction>
           <div className="col-span-full flex flex-wrap gap-1">

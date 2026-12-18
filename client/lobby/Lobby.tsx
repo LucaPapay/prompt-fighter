@@ -41,7 +41,7 @@ export function Lobby({ rooms, connected, live, turnSeconds, send }: {
             <Button aria-pressed={mode === "duel"} variant={mode === "duel" ? "default" : "outline"} onClick={() => setMode("duel")}>Duell</Button>
             <Button aria-pressed={mode === "royale"} variant={mode === "royale" ? "default" : "outline"} onClick={() => setMode("royale")}>Battle Royale</Button>
           </ButtonGroup>
-          <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Spiel. Jede Runde hat drei Züge mit je {turnSeconds} Sekunden.</CardDescription>
+          <CardDescription>Wer zuerst zwei Runden gewinnt, gewinnt das Spiel. {mode === "royale" ? "Ein Prompt pro Runde" : "Drei Züge pro Runde"} · {turnSeconds} Sekunden pro Prompt.</CardDescription>
           {mode === "royale" ? (
             <CardDescription>{minPlayers}–{maxPlayers} Personen spielen dieselbe Aufgabe. Danach testen alle die anonymen Ergebnisse und stimmen ab.</CardDescription>
           ) : <>

@@ -20,9 +20,7 @@ function setup(t: TestContext, size: number) {
   const model = new MockLanguageModelV4({
     doStream: async ({ prompt }) => {
       const body = "<p>" + JSON.stringify(prompt.at(-1)).match(/page\d+/)?.[0] + "</p>";
-      const result = prompt.some((m) => m.role === "assistant")
-        ? { reply: "OK", edits: [{ section: "body", find: "", replace: body }] }
-        : { reply: "OK", body, css: "", javascript: "" };
+      const result = { reply: "OK", body, css: "", javascript: "" };
       return { stream: simulateReadableStream({
         initialDelayInMs: null, chunkDelayInMs: null,
         chunks: [
@@ -83,20 +81,15 @@ function setup(t: TestContext, size: number) {
   return { game, players, host, viewer, client, advance, playTurn, openBallot };
 }
 
-test("ten builds stay private through all three turns before an anonymous two-vote ballot", async (t) => {
-  const { players, host, viewer, advance, playTurn, openBallot } = setup(t, 10);
+test("one submission per player leads directly to the anonymous showcase and two-vote ballot", async (t) => {
+  const { players, host, viewer, advance, openBallot } = setup(t, 10);
   host.submit("secret page0");
   assert.doesNotMatch(JSON.stringify(players[1].state), /secret/);
   players.slice(1).forEach((p, i) => p.submit("secret page" + (i + 1)));
+  assert.doesNotMatch(JSON.stringify(viewer.state), /page0|secret/);
   await advance();
-  assert.equal(host.state.turn, 2);
-  assert.match(host.state.preview!, /page0/);
-  assert.doesNotMatch(JSON.stringify(viewer.state), /page0|secret/);
-  assert.doesNotMatch(JSON.stringify(players[1].state), /page0/);
-  await playTurn();
-  assert.equal(host.state.turn, 3);
-  assert.doesNotMatch(JSON.stringify(viewer.state), /page0|secret/);
-  await playTurn();
+  assert.equal(host.state.phase, "showcase");
+  assert.doesNotMatch(JSON.stringify(viewer.state), /secret/);
   await openBallot();
   const own = host.state.ownBuild!;
   const other = (own + 1) % 10;
@@ -105,7 +98,7 @@ test("ten builds stay private through all three turns before an anonymous two-vo
   host.vote(other);
   assert.equal(host.errors.length, 3);
   assert.equal(host.state.voted, false);
-  assert.match(host.state.builds[own].html, /(<p>page0<\/p>){3}/);
+  assert.match(host.state.builds[own].html, /<p>page0<\/p>/);
   assert.equal(viewer.state.ownBuild, undefined);
   for (const p of players) {
     const mine = p.state.ownBuild!;
@@ -117,18 +110,13 @@ test("ten builds stay private through all three turns before an anonymous two-vo
   assert.equal(host.state.winner, own);
   assert.equal(viewer.state.results![own].runoff, 9);
   assert.equal(viewer.state.results![own].author, "Player 0");
-  assert.deepEqual(viewer.state.winningPrompts, Array(3).fill("secret page0"));
+  assert.deepEqual(viewer.state.winningPrompts, ["secret page0"]);
 });
 
-test("a missed turn keeps the previous build and a second win ends the match without a third round", async (t) => {
+test("a second one-shot win ends the match without a third round", async (t) => {
   const { host, players, advance, playTurn, openBallot } = setup(t, 3);
   const first = host.state.task!.id;
   for (let round = 1; round <= 2; round++) {
-    await playTurn();
-    const before = host.state.preview;
-    await advance(host.state.deadline! - Date.now());
-    assert.equal(host.state.turn, 3);
-    assert.equal(host.state.preview, before);
     await playTurn();
     await openBallot();
     const own = host.state.ownBuild!;
@@ -154,14 +142,12 @@ test("leaving during generation stops drafts from reopening the old room while t
   const last = leaving.state;
   await advance();
   assert.equal(leaving.state, last);
-  assert.equal(host.state.turn, 2);
+  assert.equal(host.state.phase, "showcase");
   assert.equal(host.state.players.length, 3);
 });
 
 test("reconnecting during the presentation resumes the same build and timeouts settle a repeated tie", async (t) => {
   const { game, host, client, advance, playTurn } = setup(t, 3);
-  await playTurn();
-  await playTurn();
   await playTurn();
   game.disconnect(host.send);
   await advance(15_000);
@@ -177,4 +163,18 @@ test("reconnecting during the presentation resumes the same build and timeouts s
   await advance(10_000);
   assert.ok(back.state.byLot);
   assert.equal(back.state.players.reduce((sum, p) => sum + p.wins, 0), 1);
+});
+
+test("a missed deadline leaves only the submitted builds in the showcase", async (t) => {
+  const { host, players, advance } = setup(t, 3);
+  host.submit("page0");
+  host.submit("page2");
+  players[1].submit("page1");
+  await advance(60_000);
+  assert.equal(host.state.phase, "showcase");
+  assert.equal(host.state.buildCount, 2);
+  await advance(15_000);
+  await advance(15_000);
+  assert.equal(host.state.phase, "vote");
+  assert.match(host.state.builds[host.state.ownBuild!].html, /page0/);
 });

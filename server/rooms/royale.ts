@@ -16,7 +16,7 @@ type Seat = {
   offline?: NodeJS.Timeout;
   wins: number;
   ready: boolean;
-  entries: RoyaleEntry[];
+  entry: RoyaleEntry;
   draft?: RoyaleState["draft"];
   ballot?: number[];
 };
@@ -26,10 +26,6 @@ type Options = {
   turnMs: number;
   updateLobby: () => void;
 };
-
-function latest(player: Seat) {
-  return player.entries.findLast((entry) => entry.html)?.html;
-}
 
 export function createRoyale(code: string, { model, turnMs, updateLobby }: Options) {
   const players: Seat[] = [];
@@ -42,7 +38,6 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   let deadline: number | undefined;
   const lastDeadline = new Map<RoyalePhase, number>();
   let round = 0;
-  let turn = 0;
   let task: Task | undefined;
   const used = new Set<string>();
   let order: Seat[] = [];
@@ -65,23 +60,22 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     const visible = phase === "showcase" ? [showing] : voting ? candidates : result ? order.map((_, i) => i) : [];
     return {
       type: "royale", code, me: me?.id ?? "viewer", phase, now: Date.now(), deadline,
-      round, turn, task,
-      players: players.map(({ id, name, wins, ready, offline, entries }) => {
-        const entry = entries.at(-1);
-        const submitted = !!entry?.prompt;
+      round, turn: 1, task,
+      players: players.map(({ id, name, wins, ready, offline, entry }) => {
+        const submitted = !!entry.prompt;
         return { id, name, wins, ready, offline: !!offline, submitted,
-          building: phase === "building" && submitted && entry?.agentReply === undefined };
+          building: phase === "building" && submitted && entry.agentReply === undefined };
       }),
-      chat: privateTurn && me ? me.entries.map(({ prompt, agentReply }) => ({ prompt, agentReply })) : [],
-      preview: privateTurn && me ? latest(me) : undefined,
+      chat: privateTurn && me ? [{ prompt: me.entry.prompt, agentReply: me.entry.agentReply }] : [],
+      preview: privateTurn && me ? me.entry.html : undefined,
       draft: me?.draft,
       showing, buildCount: order.length,
-      builds: visible.map((index) => ({ index, html: latest(order[index])! })),
+      builds: visible.map((index) => ({ index, html: order[index].entry.html! })),
       ownBuild: me && (voting || phase === "showcase") ? order.indexOf(me) : undefined,
       voteLimit, voted: !!me?.ballot,
       results: result ? order.map(({ id, name }, index) => ({ index, id, author: name, votes: votes[index], runoff: runoff?.[index] })) : undefined,
       winner, byLot,
-      winningPrompts: winner === undefined ? undefined : order[winner].entries.map((entry) => entry.prompt ?? null),
+      winningPrompts: winner === undefined ? undefined : [order[winner].entry.prompt!],
     };
   }
 
@@ -111,7 +105,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       return false;
     }
     const token = randomBytes(32).toString("hex");
-    players.push({ id: nextId++, name, token, send, ready: false, wins: 0, entries: [] });
+    players.push({ id: nextId++, name, token, send, ready: false, wins: 0, entry: {} });
     send({ type: "seat", token, code });
     broadcast();
     updateLobby();
@@ -179,7 +173,6 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     task = options[randomInt(options.length)];
     used.add(task.id);
     round++;
-    turn = 0;
     order = [];
     showing = 0;
     candidates = [];
@@ -187,15 +180,9 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
     runoff = undefined;
     winner = undefined;
     byLot = false;
-    for (const player of players) player.entries = [];
-    beginTurn();
-    updateLobby();
-  }
-
-  function beginTurn() {
-    turn++;
-    for (const player of players) player.entries.push({});
+    for (const player of players) player.entry = {};
     transition("prompt", turnMs, startBuilds);
+    updateLobby();
   }
 
   function startBuilds() {
@@ -210,10 +197,10 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   async function finishTurn() {
     const budget = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
     await Promise.all(players.map(async (player) => {
-      const entry = player.entries.at(-1)!;
+      const entry = player.entry;
       if (!entry.prompt) return;
       try {
-        const result = await buildEntries(model, player.entries, turn, budget, (reply, html, progress) => {
+        const result = await buildEntries(model, [entry], 1, budget, (reply, html, progress) => {
           if (!players.includes(player) || signal.aborted) return;
           player.draft = { reply, html, progress };
           player.send(snapshot(player));
@@ -221,14 +208,13 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
         entry.agentReply = result.reply;
         entry.html = result.html;
       } catch {
-        entry.agentReply = latest(player) ? "Fehler beim Erstellen. Die letzte Version bleibt erhalten." : "Fehler beim Erstellen der ersten Version.";
+        entry.agentReply = "Die Erstellung ist fehlgeschlagen.";
       }
       delete player.draft;
       if (!signal.aborted) broadcast();
     }));
     if (signal.aborted) return;
-    if (turn < 3) return beginTurn();
-    order = players.filter(latest);
+    order = players.filter((p) => p.entry.html);
     for (let i = order.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
       [order[i], order[j]] = [order[j], order[i]];
@@ -279,7 +265,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
   }
 
   function advanceIfReady() {
-    if (phase === "prompt" && players.every((p) => p.entries.at(-1)?.prompt)) return startBuilds();
+    if (phase === "prompt" && players.every((p) => p.entry.prompt)) return startBuilds();
     if (phase === "showcase" && players.every((p) => p.ready)) return nextBuild();
     if ((phase === "vote" || phase === "runoff") && players.every((p) => p.ballot)) return countVotes();
     if ((phase === "results" || phase === "finished") && players.length >= minPlayers && players.every((p) => p.ready)) return beginRound();
@@ -310,7 +296,7 @@ export function createRoyale(code: string, { model, turnMs, updateLobby }: Optio
       return error("Diese Aktion ist nicht mehr verfügbar.");
     }
     if (phase === "prompt" && command.type === "prompt") {
-      const entry = player.entries.at(-1)!;
+      const entry = player.entry;
       if (entry.prompt || typeof command.text !== "string" || !command.text.trim() || command.text.length > maxPromptLength) {
         return error("Dieser Prompt konnte nicht abgegeben werden.");
       }
