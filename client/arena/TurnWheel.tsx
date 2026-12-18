@@ -11,10 +11,11 @@ const landLoop = 6;
 const strip = Array.from({ length: loops }, () => sectors).flat();
 
 /** Horizontal case-opening reel across the top. The arena stays visible below it. */
-export function TurnWheel({ wheel, round, turn, now, offset }: {
+export function TurnWheel({ wheel, round, turn, constraint, now, offset }: {
   wheel: Wheel;
   round: number;
   turn: number;
+  constraint?: string;
   now: number;
   offset: number;
 }) {
@@ -65,8 +66,9 @@ export function TurnWheel({ wheel, round, turn, now, offset }: {
             <b>{wheel.rule}</b>{wheel.target ? ` · Mine für ${wheel.target}` : " · Challenge"} — {rules[wheel.rule]}
           </CardDescription>
         ) : (
-          <CardDescription>Challenge oder Mine? Die Regel gilt nur für Zug {turn}.</CardDescription>
+          <CardDescription>90 % Challenge · 10 % Mine. Die Regel gilt nur für Zug {turn}.</CardDescription>
         )}
+        {constraint && <CardDescription><Badge>Neu vom Game Master</Badge> {constraint}</CardDescription>}
       </div>
     </Card>
   );

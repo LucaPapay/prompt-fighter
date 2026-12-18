@@ -77,6 +77,8 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
 
   const remaining = (side: Side) => Math.max(0, deadlineFor(turn, side) - serverNow);
   const playtestSeconds = state.playtestUntil === undefined ? 0 : Math.max(0, Math.ceil((state.playtestUntil - serverNow) / 1000));
+  const planning = turn.number < 3 && turn.revealed && Object.values(turn.entries)
+    .every((entry) => !entry.prompt || entry.agentReply !== undefined);
   const ready = !viewing && player(me)?.ready;
   const verdict = round.verdict;
   const finished = game.status === "finished";
@@ -91,12 +93,17 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4">
       {spinning && (
-        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} now={serverNow} offset={offset} />
+        <TurnWheel wheel={wheel} round={round.number} turn={turn.number} constraint={turn.constraint} now={serverNow} offset={offset} />
       )}
       <Card className={galleryTitles ? "hidden" : "flex-row items-start gap-3 py-4 pr-4"}>
         <CardHeader className="flex-1">
           <CardTitle id="task">{state.task?.title}</CardTitle>
           <CardDescription>{state.task?.description}</CardDescription>
+          {round.turns.map((past) => past.constraint && (
+            <CardDescription key={past.number} className="col-span-full">
+              <Badge variant={past === turn ? "default" : "outline"}>Game Master · Zug {past.number}</Badge> {past.constraint}
+            </CardDescription>
+          ))}
           <CardAction><Badge variant="secondary">Runde {round.number} · Zug {turn.number}/3</Badge></CardAction>
         </CardHeader>
         <EventLog game={game} player={player} me={viewing ? undefined : me} className="max-h-20 w-80 shrink-0" />
@@ -156,7 +163,8 @@ export function Arena({ state, game, player, drafts, spyText, opponentMask, live
           hint={<CardDescription>Das Juryurteil folgt nach der Testzeit.</CardDescription>} />
       ) : turn.revealed ? (
         <div role="status">
-          <Shimmer>{state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
+          <Shimmer>{planning ? "Der Game Master prüft beide Versionen und ergänzt die Aufgabe …"
+            : state.playtestUntil !== undefined ? "Die Jury entscheidet …" : "Die Agenten arbeiten …"}</Shimmer>
         </div>
       ) : !viewing && (
         <PromptInput onSubmit={({ text }) => submit(text)}>

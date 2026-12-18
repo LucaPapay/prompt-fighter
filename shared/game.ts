@@ -42,6 +42,8 @@ export interface Turn {
   deadline: number;
   revealed: boolean;
   uses: ItemUse[];
+  /** New shared requirement introduced on this turn, retained through the round. */
+  constraint?: string;
   firstSubmitter?: Side;
   wheel?: Wheel;
   reward?: { side: Side; item: Item };

@@ -2,12 +2,15 @@ import { randomInt } from "node:crypto";
 import type { Side, Turn } from "../../shared/game.ts";
 import { isMine, sectors, wordCount, type Wheel } from "../../shared/wheel.ts";
 
-export function spinWheel(opensAt: number): Wheel {
-  const rule = sectors[randomInt(sectors.length)];
-  if (isMine(rule)) {
-    return { opensAt, rule, target: randomInt(2) ? "A" : "B" };
+const mines = sectors.filter(isMine);
+const challenges = sectors.filter((rule) => !isMine(rule));
+
+export function spinWheel(opensAt: number, draw: (limit: number) => number = randomInt): Wheel {
+  // Choose the family first so adding rules never changes the 90/10 split.
+  if (draw(10) === 0) {
+    return { opensAt, rule: mines[draw(mines.length)], target: draw(2) ? "A" : "B" };
   }
-  return { opensAt, rule };
+  return { opensAt, rule: challenges[draw(challenges.length)] };
 }
 
 /** Compare the players' original submissions before any sabotage is appended. */

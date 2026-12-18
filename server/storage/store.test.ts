@@ -17,7 +17,7 @@ function winRound(game: Game) {
     const turn = round.turns.at(-1)!;
     revealPrompts(turn, turn.deadline);
     if (turn.entries.A.prompt) recordBuild(turn, "A", "Fertig", "<p>10. Stock</p>");
-    if (n < 3) startNextTurn(round, turn.deadline + 1);
+    if (n < 3) startNextTurn(round, turn.deadline + 1, n === 1 ? "Eine Abkürzung" : "Ein Umweg");
   }
   recordVerdict(game, round.number, { winnerSide: "A", reason: "Einzige Lösung." });
 }
@@ -92,6 +92,7 @@ test("both profiles can revisit a completed match without exposing a private rem
   const turns = store.replay("ada", id);
   assert.deepEqual(turns, store.replay("ben", id));
   assert.deepEqual(turns.map((t) => [t.round, t.turn]), [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]);
+  assert.deepEqual(turns.slice(0, 3).map((t) => t.requirement), [null, "Eine Abkürzung", "Ein Umweg"]);
   assert.equal(turns[0].promptA, "Zum 10. Stock");
   assert.equal(turns[0].htmlA, "<p>10. Stock</p>");
   assert.equal(turns[1].promptA, null);

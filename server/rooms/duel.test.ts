@@ -23,7 +23,9 @@ const finish = {
 
 const wheelMs = spinMs + resultMs;
 
-function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: number) => Wheel) {
+const blitz = (opensAt: number): Wheel => ({ rule: "Blitzrunde", opensAt });
+
+function startDuel(t: TestContext, jury?: MockLanguageModelV4, spin = blitz, master?: MockLanguageModelV4) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   const room = createRoom("DUEL", "Ada");
   joinRoom(room, "Ben");
@@ -33,6 +35,9 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
       const input = JSON.stringify(prompt.at(-1));
       const body = input.includes("Blue") ? "<p>Blue</p>" : "<p>Red</p>";
       const javascript = input.includes("Broken") ? "function (" : "";
+      const result = prompt.some((m) => m.role === "assistant")
+        ? { reply: "OK", edits: [{ section: "body", find: "", replace: body }, { section: "javascript", find: "", replace: javascript }] }
+        : { reply: "OK", body, css: "", javascript };
       return {
         stream: simulateReadableStream({
           initialDelayInMs: null,
@@ -40,7 +45,7 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
           chunks: [
             { type: "stream-start", warnings: [] },
             { type: "text-start", id: "1" },
-            { type: "text-delta", id: "1", delta: JSON.stringify({ reply: "OK", body, css: "", javascript }) },
+            { type: "text-delta", id: "1", delta: JSON.stringify(result) },
             { type: "text-end", id: "1" },
             { type: "finish", ...finish },
           ],
@@ -49,9 +54,17 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
     },
   });
   const powerModel = new MockLanguageModelV4({ doStream: (options) => builder.doStream(options) });
+  const masterModel = master ?? new MockLanguageModelV4({
+    doGenerate: async ({ prompt }) => {
+      const constraint = JSON.stringify(prompt.at(-1)).includes("Rückspiegel")
+        ? "Der Rückspiegel soll sich bei Nacht umstellen." : "Ich brauche einen Rückspiegel.";
+      const idea = { constraint, alreadyInFirst: false, alreadyInSecond: false };
+      return { content: [{ type: "text", text: JSON.stringify(idea) }], warnings: [], ...finish };
+    },
+  });
   const store = openStore(":memory:");
   const storage = store.startRoom(room);
-  const duel = createDuel(room, () => {}, { model: builder, powerModel, spin, judgeModel: jury, turnMs: 60_000, storage });
+  const duel = createDuel(room, () => {}, { model: builder, powerModel, masterModel, spin, judgeModel: jury, turnMs: 60_000, storage });
   t.after(() => {
     duel.close("A");
     store.close();
@@ -73,7 +86,7 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
     await setImmediate();
   }
   async function finishRound(winner: Side) {
-    await advance(60_000);
+    await advance(current().deadline - Date.now());
     await advance(wheelMs + 60_000);
     await advance(wheelMs);
     submit(winner, "Blue");
@@ -81,6 +94,13 @@ function play(t: TestContext, jury?: MockLanguageModelV4, spin?: (opensAt: numbe
     await advance(30_000);
   }
   return { duel, game, round, submit, use, current, builder, powerModel, messages, advance, finishRound, history: () => store.history(storage.id) };
+}
+
+// Most scenarios start at the moment the first prompt can be entered.
+function play(...args: Parameters<typeof startDuel>) {
+  const match = startDuel(...args);
+  args[0].mock.timers.tick(wheelMs);
+  return match;
 }
 
 test("only the second valid submission skips the countdown and the old timer cannot reveal the next turn", async (t) => {
@@ -119,6 +139,59 @@ test("broken generated scripts leave the last good page intact while the other p
   assert.equal(round.turns.at(-1)!.number, 3);
 });
 
+test("one shared request follows both finished builds before the wheel starts and persists into the next request", async (t) => {
+  const gate = Promise.withResolvers<void>();
+  const first = "Zwei Freunde möchten sich eine Portion teilen.";
+  const second = "Eine Hälfte muss auch ohne Zucker bestellbar sein.";
+  const master = new MockLanguageModelV4({
+    doGenerate: async ({ prompt }) => {
+      await gate.promise;
+      const constraint = JSON.stringify(prompt.at(-1)).includes(first) ? second : first;
+      const idea = { constraint, alreadyInFirst: false, alreadyInSecond: false };
+      return { content: [{ type: "text", text: JSON.stringify(idea) }], warnings: [], ...finish };
+    },
+  });
+  const { duel, current, submit, advance, messages, builder, history } = play(t, undefined, (opensAt) => ({ rule: "Blitzrunde", opensAt }), master);
+  submit("A", "Blue SecretA");
+  submit("B", "Red SecretB");
+  await advance(7_000);
+  assert.equal(current().number, 1);
+  const request = JSON.stringify(master.doGenerateCalls[0].prompt);
+  assert.match(request, /<p>Blue/);
+  assert.match(request, /<p>Red/);
+  assert.doesNotMatch(request, /SecretA|SecretB/);
+  gate.resolve();
+  await advance(0);
+  assert.equal(current().deadline, Date.now() + wheelMs + 60_000);
+  const state = messages.at(-1);
+  assert.ok(state?.type === "state");
+  assert.equal(state.room.game?.rounds[0].turns[1].constraint, first);
+  const viewers: ServerMessage[] = [];
+  duel.watch((m) => viewers.push(m));
+  assert.ok(viewers[0].type === "state" && viewers[0].room.game?.rounds[0].turns[1].constraint === first);
+  await advance(wheelMs);
+  submit("A", "Red");
+  await advance(60_000);
+  assert.equal(current().constraint, second);
+  assert.ok(!JSON.stringify(builder.doStreamCalls.at(-1)?.prompt).includes(first));
+  assert.deepEqual(history().filter((row) => row.side === "A").map((row) => row.extra_requirement), [null, first, second]);
+});
+
+test("a repeated request is retried and an unavailable game master cannot strand the room", async (t) => {
+  const duplicate = "Auch bei Dunkelheit muss der Weg erkennbar sein.";
+  const result = { constraint: duplicate, alreadyInFirst: false, alreadyInSecond: false };
+  const master = new MockLanguageModelV4({
+    doGenerate: { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish },
+  });
+  const { advance, current } = play(t, undefined, undefined, master);
+  await advance(60_000);
+  assert.equal(current().constraint, duplicate);
+  await advance(wheelMs + 60_000);
+  await advance(500);
+  assert.equal(current().number, 3);
+  assert.ok(current().constraint && current().constraint !== duplicate);
+});
+
 test("an empty round has nothing to play and goes straight to the verdict", async (t) => {
   const { advance, game } = play(t);
   await advance(60_000);
@@ -133,13 +206,13 @@ test("a fast jury stays hidden for 30 seconds after the final builds and all thr
     doGenerate: async ({ prompt }) => {
       const pair = JSON.stringify(prompt);
       const winner = pair.indexOf("Blue") < pair.indexOf("Red") ? "first" : "second";
-      const result = { functionality: winner, usability: "first", design: "first", reason: "Blau gewinnt." };
+      const result = { firstComplete: true, secondComplete: true, originality: winner, execution: "first", reason: "Blau gewinnt." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
-  const { duel, game, advance, submit, messages } = play(t, jury, (opensAt) => ({ rule: "Blitzrunde", opensAt }));
+  const { duel, game, advance, submit, messages } = startDuel(t, jury);
   for (const winner of ["A", "B", "A"] as const) {
-    await advance(60_000);
+    await advance(wheelMs + 60_000);
     await advance(wheelMs + 60_000);
     await advance(wheelMs);
     submit("A", winner === "A" ? "Blue" : "Red");
@@ -182,7 +255,7 @@ test("a jury outage pauses the round with both builds and awards exactly one win
   const jury = new MockLanguageModelV4({
     doGenerate: async () => {
       if (!available) throw new Error("Offline");
-      const result = { functionality: "second", usability: "first", design: "first", reason: "Alle Etagen sind erreichbar." };
+      const result = { firstComplete: true, secondComplete: true, originality: "second", execution: "first", reason: "Alle Etagen sind erreichbar." };
       return { content: [{ type: "text", text: JSON.stringify(result) }], warnings: [], ...finish };
     },
   });
@@ -399,38 +472,35 @@ async function secondTurn(t: TestContext, spin: (opensAt: number) => Wheel) {
   return match;
 }
 
-test("every round opens immediately and spins separately before turns two and three", async (t) => {
-  const { duel, game, advance, submit, current, history } = play(t, undefined, (opensAt) => ({ rule: "Blitzrunde", opensAt }));
+test("the wheel locks every turn including the opening turn of a round or rematch", async (t) => {
+  const { duel, game, advance, submit, current, history } = startDuel(t);
   const [a, b] = duel.room.players;
   for (const winner of ["A", "B", "A"] as const) {
-    assert.equal(current().number, 1);
-    assert.equal(current().wheel, undefined);
-    submit(winner, "Blue");
-    await advance(60_000);
-    for (const number of [2, 3]) {
-      assert.equal(current().number, number);
-      assert.equal(current().wheel?.opensAt, Date.now() + wheelMs);
+    for (const number of [1, 2, 3]) {
+      const turn = current();
+      assert.equal(turn.number, number);
+      assert.equal(turn.wheel?.opensAt, Date.now() + wheelMs);
       await advance(wheelMs - 1);
       submit("B", "Too early");
-      assert.equal(current().entries.B.prompt, undefined);
+      assert.equal(turn.entries.B.prompt, undefined);
       await advance(1);
-      assert.equal(current().deadline - Date.now(), 60_000);
-      const turn = current();
+      assert.equal(turn.deadline - Date.now(), 60_000);
+      if (number === 1) submit(winner, "Blue");
       await advance(60_000);
-      assert.equal(turn.reward, undefined);
+      assert.equal(turn.reward?.side, number === 1 ? winner : undefined);
     }
     await advance(30_000);
     duel.handle("A", { type: "ready" });
     duel.handle("B", { type: "ready" });
   }
   assert.equal(game.status, "finished");
-  assert.equal(current().wheel, undefined);
-  assert.deepEqual([a.inventory, b!.inventory], [[], []]);
-  assert.ok(history().every((row) => row.turn_number === 1 ? row.wheel === null : row.wheel !== null));
+  assert.equal(current().wheel?.opensAt, Date.now() + wheelMs);
+  assert.deepEqual([a.inventory.length, b!.inventory.length], [2, 1]);
+  assert.ok(history().every((row) => row.wheel !== null));
 });
 
 test("only challenge winners get items and the prize survives a rematch", async (t) => {
-  const { duel, game, advance, submit, current, history } = await secondTurn(t, (opensAt) => ({ rule: "Blitzrunde", opensAt }));
+  const { duel, game, advance, submit, history } = await secondTurn(t, blitz);
   const [a, b] = duel.room.players;
   assert.deepEqual([a.inventory, b!.inventory], [[], []]);
   await advance(wheelMs);
@@ -443,6 +513,7 @@ test("only challenge winners get items and the prize survives a rematch", async 
   await advance(wheelMs + 60_000);
   await advance(30_000); // Playtest
   await advance(30_000); // Intermission
+  await advance(wheelMs);
   submit("A", "Blue");
   await advance(60_000);
   await advance(wheelMs + 60_000);
@@ -451,12 +522,12 @@ test("only challenge winners get items and the prize survives a rematch", async 
   assert.equal(game.status, "finished");
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
-  assert.equal(current().wheel, undefined);
-  assert.deepEqual([a.inventory, b!.inventory], [[prize.item], []]);
+  const secondPrize = game.rounds[1].turns[0].reward!;
+  assert.deepEqual([a.inventory, b!.inventory], [[prize.item, secondPrize.item], []]);
   const saved = history().find((row) => row.turn_number === 2);
   assert.deepEqual(JSON.parse(String(saved?.reward)), prize);
   assert.equal(JSON.parse(String(saved?.wheel)).rule, "Blitzrunde");
-  assert.deepEqual(JSON.parse(String(history().at(-2)!.inventory)), [prize.item]);
+  assert.deepEqual(JSON.parse(String(history().at(-2)!.inventory)), [prize.item, secondPrize.item]);
 });
 
 test("sabotage cannot change the short prompt contest and equal lengths earn no prize", async (t) => {
@@ -480,7 +551,7 @@ test("sabotage cannot change the short prompt contest and equal lengths earn no 
 
 test("a time mine ends when turn three draws a character mine for the other side", async (t) => {
   let spins = 0;
-  const { duel, advance, submit, current, history } = await secondTurn(t, (opensAt) => ++spins === 1
+  const { duel, advance, submit, current, history } = await secondTurn(t, (opensAt) => ++spins === 2
     ? { rule: "Zeitmine", target: "A", opensAt } : { rule: "Zeichenmine", target: "B", opensAt });
   await advance(wheelMs + 30_000);
   submit("A", "Too late");
@@ -516,6 +587,7 @@ test("power-up changes only the next build for its owner across a round boundary
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
   assert.equal(current().entries.A.poweredUp, true);
+  await advance(wheelMs);
   submit("A", "Blue");
   submit("B", "Red");
   await advance(100);
@@ -580,6 +652,7 @@ test("both ready skip the break and the original countdown cannot restart the ne
   duel.handle("A", { type: "ready" });
   duel.handle("B", { type: "ready" });
   assert.equal(game.currentRoundNumber, 2);
+  await advance(wheelMs);
   submit("A", "Blue");
   await advance(30_000);
   assert.equal(current().entries.A.prompt, "Blue");

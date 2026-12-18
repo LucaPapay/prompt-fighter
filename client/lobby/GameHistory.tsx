@@ -75,6 +75,9 @@ export function GameHistory({ games, replay, error, send }: {
                 <div className="grid gap-1">
                   <Label>{current.title}</Label>
                   <p>{current.description}</p>
+                  {inRound?.map((t) => t.turn <= turn && t.requirement && (
+                    <p key={t.turn}><Badge variant="outline">Ab Zug {t.turn}</Badge> {t.requirement}</p>
+                  ))}
                   <p><Badge>Rundensieg für {game[`name${current.winner}`]}</Badge> {current.reason}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
